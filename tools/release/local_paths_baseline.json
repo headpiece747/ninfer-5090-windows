@@ -177,6 +177,9 @@
     },
     "docs/performance/qwen3.8-27b.md": {
       "/home/": "upstream documentation referencing the Spark calibration host layout; recorded, not a path a reader uses."
+    },
+    "docs/performance/qwen3.8-flash-next.md": {
+      "/home/": "upstream documentation referencing the Spark calibration host layout; recorded, not a path a reader uses."
     }
   }
 }

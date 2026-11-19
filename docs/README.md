@@ -57,6 +57,10 @@ formats, layouts, aliases and source transforms, with a section per line in Sect
 [Open issues](issue-checklist.md) keeps pending problems and MLA performance work.
 Qwen4-27B's [architecture and quantization](designs/qwen4-27b-rtx5090.md) preserves the
 standalone pre-study geometry assumptions and representation choices.
+Dynamic speculative verification's [design](designs/dynamic-speculative-verification.md) defines
+per-request verification length, execution layout, and state commit, and its
+[implementation plan](designs/dynamic-speculative-verification-implementation.md) lists component
+cutover order and acceptance criteria.
 
 ## Maintainer references
 

@@ -1,6 +1,6 @@
 {
-  "recorded": "2026-11-15",
-  "suite_size": 203,
+  "recorded": "2026-11-19",
+  "suite_size": 205,
   "known_failures": {
     "ninfer_qwen3_5_dflash_real_test": {
       "case": "dflash real route",
@@ -152,6 +152,11 @@
       "date": "2026-11-15",
       "count": 2,
       "note": "upstream/dev merge (17 commits through d9ad9dea4) adds ninfer_batch_execution_test (tests/models/common/tests.cmake) and ninfer_qwen4_exp_state_layout_test (tests/models/qwen4_exp/tests.cmake), and renames ninfer_gdn_replay_records_test to ninfer_replay_records_test (tests/cmake/CoreTests.cmake). Also removed ninfer_linear_swiglu_nvfp4_test from known_failures because the consolidated linear/swiglu/nvfp4 path now matches upstream and passes cleanly (203 registered tests total, 196 passing, 4 optional skipped, 3 artifact-bound known_failures)."
+    },
+    {
+      "date": "2026-11-19",
+      "count": 2,
+      "note": "upstream/dev merge (8 commits through a3a3dd5be) adds ninfer_sequence_parallel_test and ninfer_prefix_store_test in tests/models/common/tests.cmake; ctest -N confirms 205 tests registered (198 passing, 4 optional skipped, 3 artifact-bound known_failures)."
     }
   ]
 }
