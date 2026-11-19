@@ -1393,7 +1393,9 @@ private:
 
     void add_reference(Handle h, ReferenceList kind, std::uint64_t id) {
         references_dirty_ = true;
-        auto& entries     = references_[h].*kind;
+        // Re-referencing a pinned handle cancels any pending deferred release.
+        std::erase(pending_release_, h);
+        auto& entries = references_[h].*kind;
         if (std::find(entries.begin(), entries.end(), id) == entries.end()) entries.push_back(id);
     }
 
@@ -1509,7 +1511,7 @@ private:
         // Retry pinned releases before checking references_dirty_ / catalog revision:
         // unpinning a Lease does not bump CheckpointStore revision or mark references dirty.
         std::erase_if(pending_release_, [&](Handle handle) {
-            if (!session.valid_checkpoint(handle)) { return true; }
+            if (references(handle) || !session.valid_checkpoint(handle)) { return true; }
             return session.release_checkpoint(handle);
         });
         const auto revision = session.checkpoint_catalog_revision();

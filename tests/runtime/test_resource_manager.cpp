@@ -3619,6 +3619,31 @@ int main() {
         test_reclaim_cursor_keeps_host_writeback_permissions();
         test_deferred_demotion_keeps_sources();
         test_deferred_demotion_preserves_host_victims();
+        {
+            Fixture f(128);
+            const Base base{.tokens = {1, 2, 3}};
+            const Base alt{.tokens = {4, 5, 6}};
+            const auto owner = f.begin(base);
+            const auto point = f.program.add(base.tokens, {}, Role::Continuation);
+            const auto other = f.program.add(alt.tokens, {}, Role::SharedPrefix);
+            f.cache.publish(f.program, owner, point);
+            f.publish(other);
+            const auto choice = f.source(base, point);
+            f.cache.retain_source(f.program, 10, choice);
+            f.program.contents[point.index].release_blocked = true;
+            f.cache.abandon(f.program, owner);
+            f.cache.retain_source(f.program, 10, f.source(alt, other));
+            require(f.program.valid_checkpoint(point),
+                    "pinned unreferenced checkpoint vanished before pin release");
+            f.cache.retain_source(f.program, 10, choice);
+            f.program.contents[point.index].release_blocked = false;
+            (void)f.cache.candidates(f.program, base);
+            require(f.program.valid_checkpoint(point) && f.cache.source_revocations(10) == 0,
+                    "prune released a deferred checkpoint after waiting re-retention");
+            f.cache.release_source(f.program, 10);
+            require(!f.program.valid_checkpoint(point),
+                    "releasing final waiter leaked re-retained checkpoint");
+        }
         std::cout << "ok\n";
         return 0;
     } catch (const std::exception& error) {

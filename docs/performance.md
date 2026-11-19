@@ -11,8 +11,9 @@ metric formulas, statistics, comparison requirements, and the standard result-pa
 
 ## Upstream DGX Spark report
 
-Upstream publishes DGX Spark measurements for Qwen3.8-Flash-Next (`Q4`/NVFP4 mixed-precision
-experts, single Spark and dual-Spark TP2) in [Qwen3.8-Flash-Next serving performance](performance/qwen3.8-flash-next.md).
+Upstream publishes DGX Spark measurements for Qwen3.8-Flash-Next (NVFP4 Main experts,
+block-FP8 MTP experts, and a Q4 optimized draft head, single Spark and dual-Spark TP2) in
+[Qwen3.8-Flash-Next serving performance](performance/qwen3.8-flash-next.md).
 This Windows RTX 5090 port does not ship or measure DGX Spark or Qwen3.8-Flash-Next checkpoints;
 Flash Next's current execution scope is documented [here](maintainer/qwen4_exp-model.md).
 

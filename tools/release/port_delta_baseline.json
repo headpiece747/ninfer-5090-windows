@@ -1357,7 +1357,7 @@
       "status": "M",
       "disposition": "windows",
       "review": "windows",
-      "reason": "Windows necessity: MSVC has no __int128, so core/uint128.h provides the type -- a real 128-bit builtin under GCC and a two-word struct with the needed operators under MSVC. Here it replaces upstream's cast in a comparison whose product overflows 64 bits. Pinned by the port-delta baseline and protected by src/core/uint128.h's own tests. Second (2026-10-12, fixed 2026-10-30): release_unreferenced threw when Native refused to release a pinned unreferenced checkpoint, reaching noexcept engine paths and causing std::terminate. It now tracks unreleased checkpoints in pending_release_ and retries them safely on prune() and release_all() once pins drop, preventing both crashes and checkpoint/page leaks."
+      "reason": "Windows necessity: MSVC has no __int128, so core/uint128.h provides the type -- a real 128-bit builtin under GCC and a two-word struct with the needed operators under MSVC. Here it replaces upstream's cast in a comparison whose product overflows 64 bits. Pinned by the port-delta baseline and protected by src/core/uint128.h's own tests. Second (2026-10-12, fixed 2026-10-30, hardened 2026-11-19): release_unreferenced threw when Native refused to release a pinned unreferenced checkpoint, reaching noexcept engine paths and causing std::terminate. It now tracks unreleased checkpoints in pending_release_ and retries them safely on prune() and release_all() once pins drop, while add_reference() cancels pending deferral and prune() checks !references(handle), preventing both crashes, premature releases, and checkpoint/page leaks."
     },
     "src/runtime/engine/context_capacity.cpp": {
       "status": "M",
@@ -1957,7 +1957,7 @@
       "status": "M",
       "disposition": "windows",
       "review": "windows",
-      "reason": "MSVC port: upstream's unsigned __int128 becomes ninfer::Uint128 from core/uint128.h (no __int128 on MSVC)."
+      "reason": "MSVC port: upstream's unsigned __int128 becomes ninfer::Uint128 from core/uint128.h (no __int128 on MSVC), plus regression test covering deferred pending_release_ survival across waiting re-retention."
     },
     "tests/symbol_interpose.h": {
       "status": "M",

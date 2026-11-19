@@ -156,7 +156,7 @@
     {
       "date": "2026-11-19",
       "count": 2,
-      "note": "upstream/dev merge (8 commits through a3a3dd5be) adds ninfer_sequence_parallel_test and ninfer_prefix_store_test in tests/models/common/tests.cmake; ctest -N confirms 205 tests registered (198 passing, 4 optional skipped, 3 artifact-bound known_failures)."
+      "note": "upstream/dev merge (8 commits through a3a3dd5be) adds ninfer_sequence_parallel_test and ninfer_prefix_store_test in tests/models/common/tests.cmake; ctest -N confirms 205 tests registered and the full ctest run confirms 198 passing, 4 optional skipped, and 3 artifact-bound known_failures."
     }
   ]
 }
