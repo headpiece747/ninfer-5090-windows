@@ -17,9 +17,11 @@
     "speculative_accepted_per_position": "Positional acceptance histograms accompany speculative rounds, which move decode_rounds, which is consulted.",
     "speculative_accepted_tokens": "Accompanies a speculative round, and speculative decode moves decode_rounds, which is consulted.",
     "speculative_attempted_per_position": "Positional draft attempt histograms accompany speculative rounds, which move decode_rounds, which is consulted.",
+    "speculative_bypass_steps": "A speculative bypass is a decode round that skipped speculative verification; decode_rounds is consulted.",
     "speculative_committed_draft_tokens": "Committed draft tokens accompany committed decode tokens and decode rounds, which are consulted.",
     "speculative_draft_tokens": "Accompanies a speculative round, and speculative decode moves decode_rounds, which is consulted.",
     "speculative_fallback_steps": "A fallback is a decode round that took the non-speculative path; decode_rounds is consulted.",
+    "speculative_proposed_tokens": "Accompanies a speculative round, and speculative decode moves decode_rounds, which is consulted.",
     "speculative_rounds": "A speculative round is a decode round, and decode_rounds is consulted."
   }
 }

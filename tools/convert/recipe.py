@@ -26,7 +26,7 @@ from .methods import (
     PreparedMethod,
     METHODS,
     cast_direct,
-    grouped_absmax,
+    grouped_mse,
     fp8_block_maxabs,
     fp8_row_maxabs,
     import_encoded,
@@ -578,7 +578,7 @@ class Recipe:
         # requires one contiguous parent region".
         standard = (
             cast_direct,
-            grouped_absmax,
+            grouped_mse,
             fp8_row_maxabs,
             fp8_block_maxabs,
             import_encoded,

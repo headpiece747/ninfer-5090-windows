@@ -44,7 +44,7 @@ foreach(mode IN ITEMS host gpu)
   add_test(NAME ninfer_glm5next_loading_${mode}_test
     COMMAND ${Python3_EXECUTABLE} -B "${CMAKE_CURRENT_LIST_DIR}/test_loading.py"
       $<TARGET_FILE:ninfer_glm5next_loading_test> --${mode})
-  set_tests_properties(ninfer_glm5next_loading_${mode}_test PROPERTIES TIMEOUT 60)
+  set_tests_properties(ninfer_glm5next_loading_${mode}_test PROPERTIES TIMEOUT 180)
 endforeach()
 set_tests_properties(ninfer_glm5next_loading_gpu_test PROPERTIES SKIP_RETURN_CODE 77 LABELS "gpu")
 set_tests_properties(ninfer_glm5next_loading_host_test PROPERTIES ENVIRONMENT "CUDA_VISIBLE_DEVICES=")
@@ -70,7 +70,18 @@ add_executable(ninfer_glm5next_session_test "${CMAKE_CURRENT_LIST_DIR}/test_sess
 ninfer_test_includes(ninfer_glm5next_session_test)
 target_link_libraries(ninfer_glm5next_session_test PRIVATE ninfer_model_execution ninfer_runtime_support)
 target_compile_definitions(ninfer_glm5next_session_test PRIVATE NINFER_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+if(MSVC)
+  target_compile_options(ninfer_glm5next_session_test PRIVATE /bigobj)
+endif()
 add_test(NAME ninfer_glm5next_session_test
   COMMAND ${Python3_EXECUTABLE} -B "${CMAKE_CURRENT_LIST_DIR}/test_loading.py"
     $<TARGET_FILE:ninfer_glm5next_session_test>)
 set_tests_properties(ninfer_glm5next_session_test PROPERTIES ENVIRONMENT "CUDA_VISIBLE_DEVICES=")
+
+if(NINFER_ENABLE_DISTRIBUTED)
+  ninfer_add_test(ninfer_glm5next_dynamic_speculation_real_test
+    SOURCES "${CMAKE_CURRENT_LIST_DIR}/test_dynamic_speculation_real.cpp"
+    LIBRARIES ninfer_engine ninfer_product_config ninfer_model_execution)
+  set_tests_properties(ninfer_glm5next_dynamic_speculation_real_test PROPERTIES
+    SKIP_RETURN_CODE 77 RUN_SERIAL TRUE LABELS "gpu;real")
+endif()

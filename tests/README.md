@@ -117,6 +117,10 @@ ctest --test-dir build/rtx5090-dev -R '^ninfer_qsa_.*_test$' --output-on-failure
 
 ### Windows port recipes
 
+Multi-format Op suites split into per-format CTest entries via `ninfer_add_op_test(... FORMATS ...)`
+with `PROCESSORS` and `COST` properties for `ctest -j` parallel scheduling; heavy fixture
+construction and CPU-independent oracles execute in parallel within a single test.
+
 This port ships three recipes rather than expecting the commands above to be reconstructed:
 
 - `tools/scripts/test_v3.cmd` — configure, build and run the whole suite in `build-test`, and stage

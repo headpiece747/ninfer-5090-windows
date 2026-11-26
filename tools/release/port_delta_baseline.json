@@ -1,6 +1,6 @@
 {
   "against": "upstream/dev",
-  "recorded": "2026-11-15",
+  "recorded": "2026-11-25",
   "note": "Every upstream-owned path the port diverges from, and why. Filed by review. check_port_delta.py --check fails when a path is added here without a commit recording it, and equally when an entry no longer diverges -- a stale entry is worse than none, because it hides the next real change under an expected one.",
   "paths": {
     ".codex/hooks.json": {
@@ -239,7 +239,7 @@
     },
     "docs/performance.md": {
       "status": "M",
-      "disposition": "unknown",
+      "disposition": "windows",
       "review": "product",
       "reason": "Points to docs/performance/lanes.md and tools/release/profiles.py as the single source for the port's eight shipped launcher profiles."
     },
@@ -722,6 +722,12 @@
       "disposition": "unknown",
       "review": "windows",
       "reason": "Widens words * row.positions to std::size_t to avoid 32-bit signed multiplication overflow on MSVC."
+    },
+    "src/models/qwen3_5/session/request.cpp": {
+      "status": "M",
+      "disposition": "unknown",
+      "review": "product",
+      "reason": "Port fix for upstream 2b375f7d6 regression in SessionImpl::next_unit (Prefill case): uses request.prefill->cursor instead of execution_frontier so resuming a request paused mid-replay preserves recovery coverage (fixes ninfer_qwen3_5_native_transactions_test)."
     },
     "src/models/qwen3_5/state/decoder_state.cpp": {
       "status": "M",
@@ -1245,24 +1251,6 @@
       "review": "product",
       "reason": "Port change: the parallel path partitions the query axis and every chunk sweeps the whole visible key range, so the chunk count is the KV read count. The plan split W=9..16 as (width+1)/2, which made a DFlash2 lane at draft 9 (W=10) two chunks. The 24-head geometry's kernel bound is Tokens * GroupSize <= 64 with GroupSize 6, so a 10-wide tile is legal and the plan takes the whole width as one chunk when it fits. Harvested from upstream issue #279. Measured: W=10 at 64K 133.824 -> 109.248 us cached, 137.920 -> 113.824 append; W=8 and W=16 unchanged. An earlier version of this change dropped the `width <= 16` guard and every lane on the affected artifacts refused to serve; the three bands are now commented as load-bearing."
     },
-    "src/ops/softmax_attention/kernels/causal/bf16/grouped_mma.cuh": {
-      "status": "M",
-      "disposition": "unknown",
-      "review": "a port-carried kernel family, not independently reviewed; evidence is the build in both trees, the affected tests and the gate chain -- the sparse-GQA and causal tests",
-      "reason": "Port change: the bf16 grouped route lacked the two defences its four quantized siblings have. The live-column count is clamped the way PagedKVBatchMetadata::valid_tokens and the quantized grouped routes clamp theirs, and a position at or past visible_capacity now returns the way the k8v4 grouped route does -- the launch had already established that the block table covers visible_capacity, so an unguarded position indexed that table past its own row. Both are hardening: each is reachable only if a caller violates a documented guarantee. Verified against the route's own mathematical oracle (ninfer_softmax_attention_bf16_test). Found by the c-review detect pass."
-    },
-    "src/ops/softmax_attention/kernels/causal/bf16/merge.cuh": {
-      "status": "M",
-      "disposition": "unknown",
-      "review": "a port-carried kernel family, not independently reviewed; evidence is the build in both trees, the affected tests and the gate chain -- the sparse-GQA and causal tests",
-      "reason": "Port change: the bf16 merge's live-column count was unclamped, so a count past the launch's token count made the window read positions at an index past this launch's own positions. Clamped as the grouped kernels clamp it. Hardening: reachable only if a caller violates a documented guarantee. Verified against the route's own mathematical oracle. Found by the c-review detect pass."
-    },
-    "src/ops/softmax_attention/kernels/causal/bf16/template_launch.cuh": {
-      "status": "M",
-      "disposition": "unknown",
-      "review": "a port-carried kernel family, not independently reviewed; evidence is the build in both trees, the affected tests and the gate chain -- the sparse-GQA and causal tests",
-      "reason": "Port change: passes visible_capacity to the grouped kernel, which uses it for the position guard its quantized siblings already had. The launch had validated that the block table covers visible_capacity since before this change, so the guard adds no new precondition."
-    },
     "src/ops/softmax_attention/qsa/tail_extract.cu": {
       "status": "M",
       "disposition": "unknown",
@@ -1557,6 +1545,12 @@
       "review": "windows",
       "reason": "Type annotation for `tensors` so mypy passes under the port's strict gate."
     },
+    "tests/convert/quantization/test_groupwise.py": {
+      "status": "M",
+      "disposition": "unknown",
+      "review": "windows",
+      "reason": "Removes unused numpy import and narrows best_key non-None for ruff and mypy pre-commit gates."
+    },
     "tests/convert/test_cli.py": {
       "status": "M",
       "disposition": "unknown",
@@ -1623,11 +1617,23 @@
       "review": "windows",
       "reason": "Explicit encoding on subprocess.run (subprocess-encoding gate)."
     },
+    "tests/models/glm5next/tests.cmake": {
+      "status": "M",
+      "disposition": "windows",
+      "review": "windows",
+      "reason": "Adds MSVC /bigobj for ninfer_glm5next_session_test (C1128) and raises ninfer_glm5next_loading_{host,gpu}_test timeout from 60s to 180s for CPU grouped_mse conversion under parallel Windows CTest."
+    },
     "tests/models/qwen3_5/context_budget.h": {
       "status": "M",
       "disposition": "unknown",
       "review": "product",
       "reason": "Port fix for an under-budget after upstream unified KV and State into one pool (bea5a04ec): context_capacity_bytes counted a retained checkpoint's State record only, while a retained checkpoint also owns the KV pages of the history it resumes. The helper now adds pages(reference.tokens_per_request) of classes 1 and 2 per retained state. Measured: the explicit capacity for tests/models/qwen3_5/test_engine_prefix_real.cpp's explicit-anchor scenario rises 1,077,680,128 -> 1,231,634,432 bytes and the scenario passes (it hung for two hours before). The Engine half is upstream's: an explicit capacity that startup accepts but which cannot grant a unit deadlocks in reserve_resident_units instead of being refused; see docs/upstream-reports/ninfer-small-context-reuse-hang.md (written for upstream). Remove this entry when upstream's helper counts the pages."
+    },
+    "tests/models/qwen3_5/dynamic_speculation/rounds.cpp": {
+      "status": "M",
+      "disposition": "windows",
+      "review": "windows",
+      "reason": "Guards cudaGraphLaunch symbol interposition (next_symbol) with #ifndef _WIN32 because MSVC static cudart lacks dlsym(RTLD_NEXT), matching tests/symbol_interpose.h."
     },
     "tests/models/qwen3_5/test_engine_dflash2_real.cpp": {
       "status": "M",
@@ -1799,7 +1805,7 @@
     },
     "tests/ops/linear_attention/gated_delta_net/test_fold.cpp": {
       "status": "M",
-      "disposition": "windows",
+      "disposition": "unknown",
       "review": "windows",
       "reason": "Uses const rather than constexpr for 1.0F / std::sqrt(128.0F) because MSVC rejects constexpr std::sqrt (C2131)."
     },

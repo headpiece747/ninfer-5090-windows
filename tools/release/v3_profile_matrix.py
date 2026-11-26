@@ -30,6 +30,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import subprocess
 import sys
 import time
@@ -38,7 +39,7 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from engine import kill_servers, wait_ready  # noqa: E402
+from engine import kill_servers, stop_engine, wait_ready  # noqa: E402
 from profiles import PROFILES, QUASAR, NVFP4FULL, SWIFT15, NVIDIA, INVARIANT_FLAGS, by_file, launcher_args, launcher_environment, template_path  # noqa: E402
 
 EXE = Path(__file__).resolve().parents[2] / "build" / "apps" / "ninfer-serve.exe"
@@ -332,8 +333,12 @@ def start(profile: dict | None, args: list[str], log: Path):
     fh = log.open("w", encoding="utf-8", errors="replace")
     # The lane's environment, so what this harness measures is what the launcher ships. The profiles
     # pin the CUDA wait schedule; a server started without it would measure the engine's default.
+    # Own process group ensures stop_engine()'s CTRL_BREAK_EVENT triggers graceful cudaFreeHost
+    # teardown for the child alone.
+    flags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
     proc = subprocess.Popen(args, stdout=fh, stderr=subprocess.STDOUT,
-                            cwd=str(EXE.parent), env=launcher_environment(profile))
+                            cwd=str(EXE.parent), env=launcher_environment(profile),
+                            creationflags=flags)
     return proc, fh
 
 
@@ -657,10 +662,21 @@ def run_profile(art: str = "", spec: str = "", draft: int = 0, vision: bool = Fa
         args, CURRENT_MODEL_ID = profile_args(profile, jsonl, slots=slots)
         art, spec, draft = ARTS_BY_FILE[profile["art"]], profile["spec"], profile["draft"]
         vision, max_context = bool(profile["vision"]), profile["ctx"]
-    proc, fh = start(profile, args, log)
-    ready = wait_ready(PORT, proc)
-    time.sleep(3)  # let the capacity/stats lines flush
-    text = log.read_text(encoding="utf-8", errors="replace") if log.exists() else ""
+    proc = None
+    fh = None
+    ready = False
+    text = ""
+    for attempt in range(5):
+        proc, fh = start(profile, args, log)
+        ready = wait_ready(PORT, proc)
+        time.sleep(3)  # let the capacity/stats lines flush
+        text = log.read_text(encoding="utf-8", errors="replace") if log.exists() else ""
+        if ready or "cudaMallocHost: out of memory" not in text or attempt == 4:
+            break
+        stop_engine(proc, fh)
+        time.sleep(5 * (attempt + 1))
+        freed = wait_free()
+        kv_before = gpu_used_mib()
 
     record: dict = {
         "tag": tag, "art": art, "spec": spec, "draft": draft, "vision": vision,
@@ -694,13 +710,8 @@ def run_profile(art: str = "", spec: str = "", draft: int = 0, vision: bool = Fa
     elif not ready:
         record["refusal"] = refusal_reason(text)
 
-    proc.terminate()
-    try:
-        proc.wait(timeout=20)
-    except subprocess.TimeoutExpired:
-        proc.kill()
-    fh.close()
-    kill_servers()
+    stop_engine(proc, fh)
+    time.sleep(2)
 
     with RECORDS.open("a", encoding="utf-8") as f:
         f.write(json.dumps(record) + "\n")

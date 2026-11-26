@@ -425,11 +425,12 @@ int verify_context_kv(std::int32_t width, std::int32_t batch, std::uint32_t seed
         DecodeGraphDefinition definition;
         DecodeGraphExecutable executable;
         cudaStream_t capture_stream = stream;
+        const auto capture_exec =
+            ninfer::test::cuda_environment().context.execution_view(capture_stream);
         definition.capture(capture_stream, [&] {
             ops::context_kv_materialize(
                 context_tensor, positions_tensor, counts_tensor, views, kContextProfile,
-                {0U, static_cast<std::uint32_t>(width)}, workspace,
-                ninfer::test::cuda_environment().context.execution_view(capture_stream));
+                {0U, static_cast<std::uint32_t>(width)}, workspace, capture_exec);
         });
         executable.instantiate(definition);
         counts_device.copy_from_host(counts.data(), batch * 4);

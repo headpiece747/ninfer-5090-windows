@@ -56,8 +56,8 @@ union alignas(16) MaterializeNvfp4Storage {
 
 template <int Rows, int Columns, int BlockK, int ColumnWarps>
 __global__ __launch_bounds__(Rows / 16 * ColumnWarps * 32, 1) void context_kv_mma_nvfp4_kernel(
-    const __nv_bfloat16* hidden, const int* positions, const int* counts, DeviceLayers layers,
-    float* key_scratch, int width, int batch, int min_count, int max_count) {
+    const __nv_bfloat16* hidden, const int* positions, const int* counts, const int* token_to_seq,
+    DeviceLayers layers, float* key_scratch, int width, int batch, int min_count, int max_count) {
     constexpr int kBlockRows = Rows, kBlockK = BlockK;
     constexpr int kBlockColumns = Columns;
     constexpr int kColumnWarps  = ColumnWarps;
@@ -95,13 +95,13 @@ __global__ __launch_bounds__(Rows / 16 * ColumnWarps * 32, 1) void context_kv_mm
                 const int k8      = item - column * (kBlockK / 8);
                 auto* destination = &mainloop.activations[column][swizzle_stage_128(column, k8 * 8)];
                 if (column < live_columns) {
+                    const int src_column =
+                        token_to_seq ? (column_begin + column)
+                                     : context_column(column_begin + column, width, max_count);
                     cp_async<16, Cache::ca>(
                         destination,
-                        hidden +
-                            static_cast<std::int64_t>(context_column(column_begin + column, width,
-                                                                    max_count)) *
-                                kHidden +
-                            k_begin + k8 * 8);
+                        hidden + static_cast<std::int64_t>(src_column) * kHidden + k_begin +
+                            k8 * 8);
                 } else {
                     cp_async_zfill<16, Cache::ca>(destination, hidden + k_begin + k8 * 8, 0);
                 }
@@ -260,14 +260,17 @@ __global__ __launch_bounds__(Rows / 16 * ColumnWarps * 32, 1) void context_kv_mm
     __syncthreads();
     for (int local = warp; local < live_columns; local += kWarps) {
         const int packed_column = column_begin + local;
-        const int column        = context_column(packed_column, width, max_count);
-        const int request       = column / width;
-        const int count         = counts[request];
-        if (count < min_count || count > max_count || column % width >= count) continue;
+        const int column =
+            token_to_seq ? packed_column : context_column(packed_column, width, max_count);
+        const int request = token_to_seq ? token_to_seq[column] : (column / width);
+        if (!token_to_seq) {
+            const int count = counts[request];
+            if (count < min_count || count > max_count || column % width >= count) continue;
+        }
         if constexpr (Rows == 128) {
             if (!value) {
-                store_key_head(storage.scores[local], layer, positions, layer.offsets, column, width,
-                               row_begin / 128, layers.epsilon, layers.frequencies);
+                store_key_head(storage.scores[local], layer, positions, layer.offsets, column,
+                               request, row_begin / 128, layers.epsilon, layers.frequencies);
                 continue;
             }
         }
@@ -275,8 +278,8 @@ __global__ __launch_bounds__(Rows / 16 * ColumnWarps * 32, 1) void context_kv_mm
             const int row      = row_begin + r;
             const float result = storage.scores[local][r];
             if (!value) {
-                key_scratch[row + 1024LL * (packed_column + max_count * batch * layer_index)] =
-                    result;
+                key_scratch[row + 1024LL * (packed_column + std::int64_t(max_count) * batch *
+                                                                layer_index)] = result;
             } else {
                 // Uses store_value() from epilogue.cuh with per-layer offsets and kv::cyclic_offset.
                 store_value(row, column, layer.offsets[request], positions, layer, result);
@@ -286,7 +289,8 @@ __global__ __launch_bounds__(Rows / 16 * ColumnWarps * 32, 1) void context_kv_mm
 }
 
 template <int Rows, int Columns, int BlockK, int ColumnWarps>
-void launch_mma(const Tensor& x, const Tensor& positions, const Tensor& counts, DeviceLayers layers,
+void launch_mma(const Tensor& x, const Tensor& positions, const Tensor& counts,
+                const int* token_to_seq, DeviceLayers layers,
                 ContextKVMaterializeExecutionEnvelope envelope, const Tensor& scratch,
                 cudaStream_t stream) {
     constexpr int bytes = sizeof(MaterializeNvfp4Storage<Rows, Columns, BlockK>);
@@ -299,8 +303,9 @@ void launch_mma(const Tensor& x, const Tensor& positions, const Tensor& counts, 
                 2 * kContextKVMaterializeLayers),
            Rows / 16 * ColumnWarps * 32, bytes, stream>>>(
             static_cast<const __nv_bfloat16*>(x.data), static_cast<const int*>(positions.data),
-            static_cast<const int*>(counts.data), layers, static_cast<float*>(scratch.data),
-            x.ne[1], x.ne[2], envelope.min_count, envelope.max_count);
+            static_cast<const int*>(counts.data), token_to_seq, layers,
+            static_cast<float*>(scratch.data), x.ne[1], x.ne[2], envelope.min_count,
+            envelope.max_count);
     CUDA_CHECK(cudaGetLastError());
 }
 
@@ -326,29 +331,31 @@ constexpr Route route_for(std::int32_t columns) {
 
 void context_kv_materialize_nvfp4_launch(
     const Tensor& context, const Tensor& positions, const Tensor& counts,
+    const Tensor* token_to_seq,
     const std::array<ContextKVMaterializeLayerView, kContextKVMaterializeLayers>& layers,
     const ContextKVMaterializeProfile& profile, ContextKVMaterializeExecutionEnvelope envelope,
     const Tensor& key_scratch, cudaStream_t stream) {
     const DeviceLayers device_layers = make_device_layers(layers, profile);
+    const auto* seq_ptr = token_to_seq ? static_cast<const int*>(token_to_seq->data) : nullptr;
     // Every column count serves from the MMA family; the small-column grouped schedules of the
     // W8 table land on the 32-column MMA tile.
     switch (route_for(envelope.max_count * context.ne[2])) {
     case Route::KSplit16:
     case Route::KSplit24:
     case Route::Mma32:
-        launch_mma<64, 32, 128, 2>(context, positions, counts, device_layers, envelope, key_scratch,
-                                   stream);
+        launch_mma<64, 32, 128, 2>(context, positions, counts, seq_ptr, device_layers, envelope,
+                                   key_scratch, stream);
         break;
     case Route::Mma80:
-        launch_mma<64, 80, 128, 5>(context, positions, counts, device_layers, envelope, key_scratch,
-                                   stream);
+        launch_mma<64, 80, 128, 5>(context, positions, counts, seq_ptr, device_layers, envelope,
+                                   key_scratch, stream);
         break;
     case Route::Mma96:
-        launch_mma<64, 96, 128, 6>(context, positions, counts, device_layers, envelope, key_scratch,
-                                   stream);
+        launch_mma<64, 96, 128, 6>(context, positions, counts, seq_ptr, device_layers, envelope,
+                                   key_scratch, stream);
         break;
     case Route::Fused64:
-        launch_mma<128, 64, 128, 2>(context, positions, counts, device_layers, envelope,
+        launch_mma<128, 64, 128, 2>(context, positions, counts, seq_ptr, device_layers, envelope,
                                     key_scratch, stream);
         return;
     case Route::Mma64:
@@ -357,14 +364,15 @@ void context_kv_materialize_nvfp4_launch(
         // not the one the kernel was written against -- see swizzle_stage_128 above. Changing this
         // shape to the 128-wide K tile "fixed" the oracle by routing around the wrong swizzle, which
         // would have left the same defect waiting at any shape that reached the differing bit.
-        launch_mma<64, 64, 64, 2>(context, positions, counts, device_layers, envelope, key_scratch,
-                                  stream);
+        launch_mma<64, 64, 64, 2>(context, positions, counts, seq_ptr, device_layers, envelope,
+                                  key_scratch, stream);
         break;
     }
     context_kv::launch_key_post(static_cast<const float*>(key_scratch.data),
                                 static_cast<const int*>(positions.data),
-                                static_cast<const int*>(counts.data), device_layers, context.ne[2],
-                                context.ne[1], envelope.min_count, envelope.max_count, stream);
+                                static_cast<const int*>(counts.data), seq_ptr, device_layers,
+                                context.ne[2], context.ne[1], envelope.min_count,
+                                envelope.max_count, stream);
 }
 
 ContextKVMaterializeImplementation select_context_kv_materialize_nvfp4(std::int32_t columns) {

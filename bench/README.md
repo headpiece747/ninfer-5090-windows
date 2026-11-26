@@ -74,6 +74,12 @@ and `dgx-spark-ops` presets omit Engine/model benchmarks. CPU MoE/executor bench
 Examples below use `rtx5090-dev`; substitute the selected build directory. A multi-Op benchmark
 may expose entries that its target does not implement; those requests report the Op error.
 
+Op benchmarks supporting multi-request packed prefill (CausalConv, KDA input projection, PLE,
+GDN/KDA recurrence, Causal Softmax Attention, QSA, Kpool MLA) reuse
+[ragged_workload.h](ops/ragged_workload.h), accepting `--ragged` for segment-length distributions
+(`len1,len2` or `countxlen`, semicolon-separated for multi-sweep runs) and `--state-form`
+(`distinct|alias|mixed|permuted|shared-source`) to evaluate native varlen performance.
+
 ## Hardware references
 
 [`common/roofline.h`](common/roofline.h) owns the compile-target reference table. Benchmarks report
