@@ -553,13 +553,19 @@
       "status": "M",
       "disposition": "unknown",
       "review": "windows",
-      "reason": "Port test observability hook: invokes registered optional LaunchObserver callback on DecodeGraphExecutable::launch() so Windows dynamic_speculation tests verify graph replay without Linux LD_PRELOAD interposition (goldfish [models-1-2])."
+      "reason": "Port test observability hook: invokes registered optional LaunchObserver callback on DecodeGraphExecutable::launch() so Windows dynamic_speculation tests verify graph replay without Linux LD_PRELOAD interposition (goldfish [models-1-2]), and resets cooperative_/enabled_state_ cleanly on DecodeGraphSection::begin() and on exception in capture()."
+    },
+    "src/core/decode_graph.cu": {
+      "status": "M",
+      "disposition": "unknown",
+      "review": "product",
+      "reason": "Uses tri-state enabled_state_ in DecodeGraphSection::set_enabled() so graph executable update()/reuse or partial CUDA errors cannot desynchronize cached state from actual CUDA graph node states."
     },
     "src/core/decode_graph.h": {
       "status": "M",
       "disposition": "unknown",
       "review": "windows",
-      "reason": "Declares DecodeGraphExecutable::LaunchObserver callback registration for Windows launch-count testing without LD_PRELOAD (goldfish [models-1-2])."
+      "reason": "Declares DecodeGraphExecutable::LaunchObserver callback registration for Windows launch-count testing without LD_PRELOAD (goldfish [models-1-2]), and stores tri-state enabled_state_ (enabled/disabled/unknown) on DecodeGraphSection."
     },
     "src/core/device_memory.cpp": {
       "status": "M",
@@ -739,7 +745,7 @@
       "status": "M",
       "disposition": "unknown",
       "review": "product",
-      "reason": "Port fix: when pausing an Active sequence mid-Replay (Lifecycle::Replaying), restores both control.lifecycle = control.resume_lifecycle and state.continuation.metadata.execution_frontier = saved->frontier before saving ResumeState (goldfish [models-1-1], covered in tests/models/qwen3_5/test_native_transactions.cpp)."
+      "reason": "Port fix: when pausing an Active sequence mid-Replay (Lifecycle::Replaying), restores both control.lifecycle = control.resume_lifecycle and state.continuation.metadata.execution_frontier = saved->frontier before saving ResumeState (goldfish [models-1-1], covered in tests/models/qwen3_5/test_native_transactions.cpp), and defers capture_reservation.reset() in prepare_pause() until all fallible validation and reservation checks succeed."
     },
     "src/models/qwen3_5/session/request.cpp": {
       "status": "M",
@@ -801,6 +807,12 @@
       "review": "product",
       "reason": "The perturbation seam: Op kernels may carry small mutation branches behind NINFER_OP_TEST_MUTATIONS, selected per run by NINFER_OP_MUTATION, and tools/release/check_test_mutation.py asserts the suite actually goes red when one is selected. Scoped to the test tree, because build/ and build-test/ are separate configurations and BUILD_TESTING is what gates it. The recipe runs the gate as part of test_v3.cmd."
     },
+    "src/ops/common/host/launch.h": {
+      "status": "M",
+      "disposition": "unknown",
+      "review": "product",
+      "reason": "Tracks prepare_shared() cudaFuncSetAttribute configuration per device ID via atomic bitmask instead of caching a single process-wide static error status."
+    },
     "src/ops/dynamic_grouped_conv/add/add.cpp": {
       "status": "M",
       "disposition": "unknown",
@@ -859,7 +871,7 @@
       "status": "M",
       "disposition": "unknown",
       "review": "product",
-      "reason": "Validates QType::NVFP4 (hidden_size=5120, kv_heads=8, BlockScaleK16M128x4, 16-byte aligned scales inside query_key_value parent) in require_math_profile/require_weight."
+      "reason": "Validates QType::NVFP4 (hidden_size=5120, kv_heads=8, BlockScaleK16M128x4, 16-byte aligned scales inside query_key_value parent) in require_math_profile/require_weight, and enforces operand::disjoint across cache/storage/inputs/key_scratch in validate_cache and the batched overload."
     },
     "src/ops/kv_cache/context_materialize/dispatch.cu": {
       "status": "M",
@@ -1635,6 +1647,12 @@
       "review": "windows",
       "reason": "Explicit check=False on subprocess.run (ruff PLW1510)."
     },
+    "tests/models/glm5next/test_session.cpp": {
+      "status": "M",
+      "disposition": "windows",
+      "review": "windows",
+      "reason": "Replaces 5s tight std::this_thread::yield() polling loops with 1ms sleep_for under a 30s deadlock safety timeout to prevent thread-scheduler starvation under parallel Windows CTest."
+    },
     "tests/models/glm5next/test_tool_schema.py": {
       "status": "M",
       "disposition": "unknown",
@@ -1645,7 +1663,7 @@
       "status": "M",
       "disposition": "windows",
       "review": "windows",
-      "reason": "Adds MSVC /bigobj for ninfer_glm5next_session_test (C1128) and raises ninfer_glm5next_loading_{host,gpu}_test timeout from 60s to 180s for CPU grouped_mse conversion under parallel Windows CTest."
+      "reason": "Adds MSVC /bigobj for ninfer_glm5next_session_test (C1128), marks it PROCESSORS 2 COST 80 to avoid CTest -j 8 CPU starvation, and raises ninfer_glm5next_loading_{host,gpu}_test timeout from 60s to 180s for CPU grouped_mse conversion under parallel Windows CTest."
     },
     "tests/models/qwen3_5/context_budget.h": {
       "status": "M",
@@ -1885,7 +1903,7 @@
       "status": "M",
       "disposition": "unknown",
       "review": "product",
-      "reason": "Includes <map> and widens iterator stride, folds the port's NVFP4 codebook candidate-selector tests (k1..15 and mixed-codebook guard), and captures the NVFP4 masked CUDA graph on a dedicated cudaStreamNonBlocking stream instead of stream 0 (cudaErrorStreamCaptureUnsupported)."
+      "reason": "Includes <map> and widens iterator stride, folds the port's NVFP4 codebook candidate-selector tests (k1..15 and mixed-codebook guard), captures the NVFP4 masked CUDA graph on a dedicated cudaStreamNonBlocking stream instead of stream 0 (cudaErrorStreamCaptureUnsupported), and adds candidate_selector/degenerate_scores covering all -INF and NaN scores under sampled and greedy draw_rank."
     },
     "tests/ops/sampling/vocabulary.cpp": {
       "status": "M",

@@ -476,9 +476,9 @@ def measure_decode(runs: int = 3, jsonl: Path | None = None, greedy: bool = Fals
     }
 
     if jsonl is not None:
-        # The 16-token probe emits no speculative record, so the discarded full-length warmup is
-        # the only leading request record in the log.
-        out.update(parse_spec_jsonl(jsonl, skip=1))
+        # The 16-token probe (req#1) now emits a speculative record too, followed by the
+        # discarded full-length warmup (req#2), so skip both leading request_done records.
+        out.update(parse_spec_jsonl(jsonl, skip=2))
 
     # The digest has to come from the same workload as the throughput it sits beside, or the record
     # describes two different runs in one entry: a prose record carrying a digest of code-prompt text
@@ -566,11 +566,14 @@ def parse_spec_jsonl(path: Path, skip: int = 0) -> dict:
             rec = json.loads(line)
         except Exception:  # noqa: BLE001
             continue
-        sp = rec.get("speculative")
-        if not sp:
+        event = rec.get("event")
+        if event is not None and event != "request_done":
             continue
         seen += 1
         if seen <= skip:
+            continue
+        sp = rec.get("speculative")
+        if not sp:
             continue
         acc += sp.get("accepted_tokens", 0)
         dra += sp.get("drafted_tokens", 0)

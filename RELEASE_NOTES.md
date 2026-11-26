@@ -271,14 +271,14 @@ that earlier builds shipped.
 
 | Launcher | Artifact | Spec | Vision | Context | Decode | Draft accept |
 | --- | --- | --- | --- | --- | --- | --- |
-| `start_quasar_v3_dflash2_vision.bat` | QUASAR QAT | DFlash2 (7) | yes | 262,144 | **236 tok/s** | 55.4% |
-| `start_quasar_v3_mtp4_vision.bat` | QUASAR QAT | MTP (4) | yes | 262,144 | **190 tok/s** | 67.6% |
-| `start_ninfer_v3_dflash2_vision.bat` | NVFP4-full no-ex | DFlash2 (9) | yes | 262,144 | **234 tok/s** | 37.1% |
-| `start_ninfer_v3_mtp4_vision.bat` | NVFP4-full | MTP (4) | yes | 262,144 | 182 tok/s | 53.1% |
-| `start_swift_v3_dflash2_vision.bat` | Swift 1.5 | DFlash2 (7) | yes | 262,144 | **309 tok/s** | 62.9% |
-| `start_swift_v3_mtp4_vision.bat` | Swift 1.5 | MTP (5) | yes | 262,144 | 197 tok/s | 65.1% |
-| `start_nvidia_v3_dflash2_vision.bat` | NVIDIA | DFlash2 (9) | yes | 262,144 | **344 tok/s** | 53.3% |
-| `start_nvidia_v3_mtp4_vision.bat` | NVIDIA | MTP (4) | yes | 262,144 | 187 tok/s | 56.8% |
+| `start_quasar_v3_dflash2_vision.bat` | QUASAR QAT | DFlash2 (7) | yes | 262,144 | **321 tok/s** | 56.2% |
+| `start_quasar_v3_mtp4_vision.bat` | QUASAR QAT | MTP (4) | yes | 262,144 | **200 tok/s** | 55.1% |
+| `start_ninfer_v3_dflash2_vision.bat` | NVFP4-full no-ex | DFlash2 (9) | yes | 262,144 | **240 tok/s** | 32.8% |
+| `start_ninfer_v3_mtp4_vision.bat` | NVFP4-full | MTP (4) | yes | 262,144 | 182 tok/s | 55.2% |
+| `start_swift_v3_dflash2_vision.bat` | Swift 1.5 | DFlash2 (7) | yes | 262,144 | **336 tok/s** | 63.5% |
+| `start_swift_v3_mtp4_vision.bat` | Swift 1.5 | MTP (5) | yes | 262,144 | 214 tok/s | 60.7% |
+| `start_nvidia_v3_dflash2_vision.bat` | NVIDIA | DFlash2 (9) | yes | 262,144 | **345 tok/s** | 53.5% |
+| `start_nvidia_v3_mtp4_vision.bat` | NVIDIA | MTP (4) | yes | 262,144 | 169 tok/s | 57.1% |
 
 Every number was measured on an RTX 5090 with the exact arguments the launcher passes; every context
 ceiling is the highest value the engine accepts for that configuration -- the next step up is refused,
@@ -399,8 +399,8 @@ so a near-tie can flip. Speculation measured roughly 2.3-4.1x faster across the 
 ## Known limitations
 
 - Every shipped profile reaches the full 262,144 context with Vision on the current five-image
-  product (`306,764-424,673` KV token capacity verified with `--memory-headroom 1024MiB` across all
-  eight launchers on engine `4f99d4cf49a5`). Earlier builds had capped the retired NVFP4 image
+  product (`295,432-403,701` KV token capacity verified with `--memory-headroom 1536MiB` across all
+  eight launchers on engine `0c64f4419c33`). Earlier builds had capped the retired NVFP4 image
   because it carried 19.7 GiB of device weights.
 - **Upstream tracks an intermittent CUDA illegal-access failure under sustained MTP use**
   ([Neroued/ninfer#208](https://github.com/Neroued/ninfer/issues/208), open). It was reported against

@@ -3,6 +3,7 @@
 #include "core/device.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cstdint>
 #include <stdexcept>
 
@@ -15,9 +16,20 @@ template <int Bytes, auto Kernel, bool AlwaysDynamic = false>
 int prepare_shared() {
     static_assert(Bytes >= 0 && Bytes <= 99 * 1024);
     if constexpr (Bytes > 48 * 1024 || (AlwaysDynamic && Bytes > 0)) {
-        static const cudaError_t status =
-            cudaFuncSetAttribute(Kernel, cudaFuncAttributeMaxDynamicSharedMemorySize, Bytes);
-        CUDA_CHECK(status);
+        int device = 0;
+        CUDA_CHECK(cudaGetDevice(&device));
+        static std::atomic<std::uint64_t> configured_mask{0};
+        if (device >= 0 && device < 64) {
+            const std::uint64_t bit = std::uint64_t{1} << device;
+            if ((configured_mask.load(std::memory_order_acquire) & bit) == 0) {
+                CUDA_CHECK(
+                    cudaFuncSetAttribute(Kernel, cudaFuncAttributeMaxDynamicSharedMemorySize, Bytes));
+                configured_mask.fetch_or(bit, std::memory_order_release);
+            }
+        } else {
+            CUDA_CHECK(
+                cudaFuncSetAttribute(Kernel, cudaFuncAttributeMaxDynamicSharedMemorySize, Bytes));
+        }
         return Bytes;
     } else {
         return AlwaysDynamic ? Bytes : 0;

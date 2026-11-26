@@ -76,7 +76,8 @@ endif()
 add_test(NAME ninfer_glm5next_session_test
   COMMAND ${Python3_EXECUTABLE} -B "${CMAKE_CURRENT_LIST_DIR}/test_loading.py"
     $<TARGET_FILE:ninfer_glm5next_session_test>)
-set_tests_properties(ninfer_glm5next_session_test PROPERTIES ENVIRONMENT "CUDA_VISIBLE_DEVICES=")
+set_tests_properties(ninfer_glm5next_session_test PROPERTIES
+  ENVIRONMENT "CUDA_VISIBLE_DEVICES=" PROCESSORS 2 COST 80)
 
 if(NINFER_ENABLE_DISTRIBUTED)
   ninfer_add_test(ninfer_glm5next_dynamic_speculation_real_test

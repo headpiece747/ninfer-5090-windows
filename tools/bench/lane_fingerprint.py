@@ -131,7 +131,7 @@ def stage_cells(names: list[str]) -> None:
 def acceptance_rate(record: dict) -> float | None:
     """`accept_rate` only, taken as a rate: a count read as a rate is how this reports 1328.0 against 71.2."""
     value = record.get("accept_rate")
-    if not isinstance(value, (int, float)) or not 0.0 < float(value) <= 1.0:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0.0 <= float(value) <= 1.0:
         return None
     return float(value)
 
@@ -199,6 +199,9 @@ def main() -> int:
     if Path(v3_profile_matrix.EXE).resolve() != args.serve.resolve():
         print(f"    engine for this run: {args.serve} (overriding the matrix's own)")
         v3_profile_matrix.EXE = args.serve.resolve()
+    if Path(v3_profile_matrix.MODELS).resolve() != args.models.resolve():
+        print(f"    models for this run: {args.models} (overriding the matrix's own)")
+        v3_profile_matrix.MODELS = args.models.resolve()
     if not args.serve.is_file():
         raise SystemExit(f"no serving binary at {args.serve}")
 

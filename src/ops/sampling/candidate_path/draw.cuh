@@ -19,7 +19,7 @@ __device__ inline int draw_rank(float edge, float temperature, unsigned long lon
         if (confidence) {
             const float weight = isfinite(edge) ? __expf(edge - maximum) : 0.0f;
             const float mass   = common::warp_sum(weight);
-            if (lane == 0) *confidence = 1.0f / mass;
+            if (lane == 0) *confidence = (mass > 0.0F && isfinite(mass)) ? (1.0f / mass) : 0.0F;
         }
         const unsigned winners =
             __ballot_sync(kFullWarpMask, lane < Candidates && edge == maximum);
@@ -27,10 +27,15 @@ __device__ inline int draw_rank(float edge, float temperature, unsigned long lon
         if (lane < Candidates) q[lane] = lane == selected ? 1.0F : 0.0F;
         return selected;
     }
-    const float weight = lane < Candidates
+    const float weight = (lane < Candidates && isfinite(edge) && isfinite(maximum))
                              ? __expf(common::scaled_score_difference(edge, maximum, temperature))
                              : 0.0f;
     const float mass = common::warp_sum(weight);
+    if (!(mass > 0.0F) || !isfinite(mass)) {
+        if (confidence && lane == 0) *confidence = 0.0F;
+        if (lane < Candidates) q[lane] = lane == 0 ? 1.0F : 0.0F;
+        return 0;
+    }
     if (confidence && lane == 0) *confidence = 1.0f / mass;
     const float probability = weight / mass;
     if (lane < Candidates) q[lane] = probability;
@@ -47,7 +52,7 @@ __device__ inline int draw_rank(float edge, float temperature, unsigned long lon
     const unsigned hits =
         __ballot_sync(kFullWarpMask, lane < Candidates && probability > 0 && uniform < cumulative);
     const unsigned positive = __ballot_sync(kFullWarpMask, lane < Candidates && probability > 0);
-    return hits ? __ffs(hits) - 1 : 31 - __clz(positive);
+    return hits ? __ffs(hits) - 1 : (positive ? 31 - __clz(positive) : 0);
 }
 
 } // namespace ninfer::ops::candidate_path_detail

@@ -52,7 +52,7 @@ def main() -> int:
             continue
         # this lane's entry in profiles.py: its own file=, then tok=/acc=/runtime=/free=
         pattern = re.compile(
-            rf'(file="{re.escape(name)}",.*?)(tok=)([0-9.]+)(,\s*acc=")([0-9.]+%?)(")',
+            rf'(file="{re.escape(name)}",(?:(?!\bdict\().)*?)(tok=)([0-9.]+)(,\s*acc=")([0-9.]+%?)(")',
             re.S)
         match = pattern.search(text)
         if not match:
@@ -71,7 +71,7 @@ def main() -> int:
             new_rt = _fmt_mem(float(cap["runtime_gib"]))
             new_fr = _fmt_mem(float(cap["free_gib"]))
             mem_pat = re.compile(
-                rf'(file="{re.escape(name)}",.*?)(runtime=")([^"]*)(",\s*free=")([^"]*)(")',
+                rf'(file="{re.escape(name)}",(?:(?!\bdict\().)*?)(runtime=")([^"]*)(",\s*free=")([^"]*)(")',
                 re.S)
             mem_match = mem_pat.search(text)
             if mem_match and (mem_match.group(3) != new_rt or mem_match.group(5) != new_fr):

@@ -1529,11 +1529,11 @@ void engine_stop(std::shared_ptr<const glm::ModelDefinition> definition) {
         engine.submit(std::move(prompt), summary, 0, request, OutputConsumerMode::Aggregate, {});
     // Published residency/execution proves the worker, rather than just the pending queue,
     // must settle this request when stopping. The executor is deliberately not making progress.
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
     while (engine.snapshot().in_flight.empty() &&
            !engine.snapshot().runtime.materializing_requests &&
            std::chrono::steady_clock::now() < deadline)
-        std::this_thread::yield();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
     require(engine.snapshot().runtime.materializing_requests != 0 ||
                 !engine.snapshot().in_flight.empty(),
             "stop fixture never submitted work");
@@ -1775,11 +1775,11 @@ void engine_packed_prefill(std::shared_ptr<const glm::ModelDefinition> definitio
     auto short_prompt   = submit(8, 0, false, cancel_in_flight);
     auto capture_prompt = submit(96, 1, true);
     executor.hold_poll  = false;
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
     const CancellationView timeout([&] { return std::chrono::steady_clock::now() >= deadline; });
     if (cancel_in_flight) {
         while (!executor.mixed_prefill_held && std::chrono::steady_clock::now() < deadline)
-            std::this_thread::yield();
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
         require(executor.mixed_prefill_held, "cancellation fixture did not pack both requests");
 
         struct Sink : OutputSink {
@@ -1859,9 +1859,9 @@ void independent_prefill(std::shared_ptr<const glm::ModelDefinition> definition)
                                                            {});
     };
     auto first          = submit(0);
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
     while (!session.observed && std::chrono::steady_clock::now() < deadline)
-        std::this_thread::yield();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
     require(session.observed, "first prefill did not wait for capture capacity");
     const auto second = submit(1).wait(
         nullptr, CancellationView([&] { return std::chrono::steady_clock::now() >= deadline; }));
@@ -1907,9 +1907,9 @@ void cancelled_prefix_statistics(std::shared_ptr<const glm::ModelDefinition> def
             "prefix statistics warmup did not produce a token");
     (void)engine.measure({rt::MeasurementAction::Reset});
     auto pending        = submit(224);
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
     while (!f.executor.hold_poll && std::chrono::steady_clock::now() < deadline)
-        std::this_thread::yield();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
     require(f.executor.hold_poll, "cancellation fixture did not reach partial prefill");
     unsigned checks      = 0;
     const auto cancelled = pending.wait(nullptr, CancellationView([&] {

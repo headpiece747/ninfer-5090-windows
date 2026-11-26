@@ -4,6 +4,7 @@
 #include "ops/kv_cache/context_materialize/dispatch.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -135,6 +136,19 @@ void validate_cache(const CyclicKVCacheLayerView& cache, std::int32_t batch,
         cache.v.records.storage.bytes != cache.k.records.storage.bytes) {
         throw std::invalid_argument("context_kv_materialize: inconsistent state records");
     }
+    const auto storage = common::operand::range(cache.k.records.storage.data,
+                                                cache.k.records.storage.bytes, kOp);
+    common::operand::disjoint(storage, common::operand::range(cache.k.records.byte_offsets, kOp),
+                              kOp);
+    const auto k_region = common::operand::range(
+        static_cast<const std::byte*>(cache.k.records.storage.data) +
+            cache.k.field.tensor.region.offset,
+        cache.k.field.tensor.region.bytes, kOp);
+    const auto v_region = common::operand::range(
+        static_cast<const std::byte*>(cache.v.records.storage.data) +
+            cache.v.field.tensor.region.offset,
+        cache.v.field.tensor.region.bytes, kOp);
+    common::operand::disjoint(k_region, v_region, kOp);
 }
 
 } // namespace
@@ -188,6 +202,11 @@ void context_kv_materialize(
         throw std::invalid_argument("context_kv_materialize: invalid execution envelope");
     }
 
+    const std::array inputs{
+        common::operand::range(context, kOp),
+        common::operand::range(positions, kOp),
+        common::operand::range(counts, kOp),
+    };
     for (const auto& layer : layers) {
         require_weight(layer.key_weight, profile, "key weight", execution.device());
         require_weight(layer.value_weight, profile, "value weight", execution.device());
@@ -200,6 +219,9 @@ void context_kv_materialize(
         require_tensor(layer.key_norm_weight, DType::BF16, kHeadDim, 1, 1, 1, 4, "key norm weight",
                        execution.device());
         validate_cache(layer.cache, batch, profile, execution.device());
+        const auto storage = common::operand::range(layer.cache.k.records.storage.data,
+                                                    layer.cache.k.records.storage.bytes, kOp);
+        for (const auto input : inputs) common::operand::disjoint(storage, input, kOp);
     }
 
     if (envelope.max_count == 0) return;
@@ -209,9 +231,19 @@ void context_kv_materialize(
         const auto selected = detail::select_context_kv_materialize(profile, columns);
         auto scope          = workspace.scope();
         Tensor key_scratch;
-        if (selected.key_scratch)
+        if (selected.key_scratch) {
             key_scratch =
                 allocate_key_scratch(workspace, profile.head_dim * profile.kv_heads, columns);
+            const auto scratch_range = common::operand::range(key_scratch, kOp);
+            for (const auto input : inputs) common::operand::disjoint(scratch_range, input, kOp);
+            for (const auto& layer : selected_layers) {
+                common::operand::disjoint(
+                    scratch_range,
+                    common::operand::range(layer.cache.k.records.storage.data,
+                                           layer.cache.k.records.storage.bytes, kOp),
+                    kOp);
+            }
+        }
         selected.launch(x, p, c, nullptr, selected_layers, profile, envelope, key_scratch, stream);
     };
     const int rows = launch_rows(batch, envelope.max_count);
@@ -314,18 +346,6 @@ void context_kv_materialize(
         const auto storage = common::operand::range(layer.cache.k.records.storage.data,
                                                     layer.cache.k.records.storage.bytes, kOp);
         for (const auto input : inputs) common::operand::disjoint(storage, input, kOp);
-        common::operand::disjoint(storage,
-                                  common::operand::range(layer.cache.k.records.byte_offsets, kOp),
-                                  kOp);
-        const auto k_region = common::operand::range(
-            static_cast<const std::byte*>(layer.cache.k.records.storage.data) +
-                layer.cache.k.field.tensor.region.offset,
-            layer.cache.k.field.tensor.region.bytes, kOp);
-        const auto v_region = common::operand::range(
-            static_cast<const std::byte*>(layer.cache.v.records.storage.data) +
-                layer.cache.v.field.tensor.region.offset,
-            layer.cache.v.field.tensor.region.bytes, kOp);
-        common::operand::disjoint(k_region, v_region, kOp);
     }
 
     constexpr std::int32_t kMaxLaunchColumns = 65535 * 16;

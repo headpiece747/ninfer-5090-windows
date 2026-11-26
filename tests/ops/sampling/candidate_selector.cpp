@@ -1194,6 +1194,113 @@ struct Fixture {
 
 } // namespace
 
+static int run_degenerate_scores() {
+    constexpr int steps      = 2;
+    constexpr int batch_size = 2;
+    const std::size_t id_count =
+        static_cast<std::size_t>(batch_size) * steps * kCandidates;
+    const std::size_t draft_count = static_cast<std::size_t>(batch_size) * steps;
+
+    std::vector<std::int32_t> candidate_ids(id_count);
+    for (int b = 0; b < batch_size; ++b)
+        for (int s = 0; s < steps; ++s)
+            for (int c = 0; c < kCandidates; ++c)
+                candidate_ids[(static_cast<std::size_t>(b) * steps + s) * kCandidates + c] =
+                    100 + b * 100 + s * 20 + c;
+
+    std::vector<std::uint16_t> zero_hidden(draft_count * kRank, 0);
+    std::vector<std::int32_t> anchors{10, 20};
+    std::vector<std::int32_t> base_positions{0, 5};
+    std::vector<ops::SamplingConfig> configs(batch_size);
+    configs[0].temperature = 0.8F;
+    configs[0].seed        = 42;
+    configs[1].temperature = 0.0F;
+    configs[1].seed        = 43;
+
+    DeviceBuffer candidate_device = to_device(candidate_ids);
+    DeviceBuffer hidden_device    = to_device(zero_hidden);
+    DeviceBuffer anchor_device    = to_device(anchors);
+    DeviceBuffer position_device  = to_device(base_positions);
+    DeviceBuffer config_device    = to_device(configs);
+    DeviceBuffer predecessor_device(
+        ninfer::test::cuda_environment().context.device(),
+        static_cast<std::size_t>(kRank) * kCodebookRows * sizeof(std::uint16_t));
+    DeviceBuffer successor_device(
+        ninfer::test::cuda_environment().context.device(),
+        static_cast<std::size_t>(kRank) * kCodebookRows * sizeof(std::uint16_t));
+    predecessor_device.fill();
+    successor_device.fill();
+
+    Tensor predecessor(predecessor_device.span(), DType::BF16, {kRank, kCodebookRows});
+    Tensor successor(successor_device.span(), DType::BF16, {kRank, kCodebookRows});
+    Tensor ids(candidate_device.span(), DType::I32, {kCandidates, steps, batch_size});
+    Tensor hidden(hidden_device.span(), DType::BF16, {kRank, steps, batch_size});
+    Tensor anchor(anchor_device.span(), DType::I32, {batch_size});
+    Tensor positions(position_device.span(), DType::I32, {batch_size});
+
+    int failures = 0;
+    const auto check_fill = [&](const char* label, float fill_value) {
+        std::vector<float> unary_scores(id_count, fill_value);
+        DeviceBuffer unary_device = to_device(unary_scores);
+        GuardedDeviceBuffer draft_device(draft_count * sizeof(std::int32_t));
+        GuardedDeviceBuffer q_device(id_count * sizeof(float));
+        GuardedDeviceBuffer confidence_device(draft_count * sizeof(float));
+        draft_device.fill(0xff);
+        q_device.fill(0xff);
+        confidence_device.fill(0xff);
+
+        Tensor unary(unary_device.span(), DType::FP32, {kCandidates, steps, batch_size});
+        Tensor drafts(draft_device.span(), DType::I32, {steps, batch_size});
+        Tensor q(q_device.span(), DType::FP32, {kCandidates, steps, batch_size});
+        Tensor confidence(confidence_device.span(), DType::FP32, {steps, batch_size});
+        const auto capacity = ops::candidate_selector_path_workspace_capacity_bytes(
+            ops::CandidateSelectorInput::Candidates, steps, steps, batch_size, batch_size);
+        GuardedDeviceBuffer scratch(std::max<std::size_t>(capacity, 1));
+        MemoryArena workspace(scratch.span());
+
+        ops::candidate_selector_path(ids, unary, hidden, anchor, predecessor, successor,
+                                     kTokenDomain, positions,
+                                     static_cast<const ops::SamplingConfig*>(config_device.data()),
+                                     drafts, q, confidence, {}, workspace,
+                                     ninfer::test::cuda_environment().default_execution);
+        cuda_synchronize();
+
+        const auto actual_drafts = from_device<std::int32_t>(draft_device.data(), draft_count);
+        const auto actual_q      = from_device<float>(q_device.data(), id_count);
+        const auto actual_conf   = from_device<float>(confidence_device.data(), draft_count);
+        for (int b = 0; b < batch_size; ++b) {
+            for (int s = 0; s < steps; ++s) {
+                const std::size_t d_idx = static_cast<std::size_t>(b) * steps + s;
+                const std::int32_t expected_tok = candidate_ids[d_idx * kCandidates];
+                if (actual_drafts[d_idx] != expected_tok) {
+                    std::cerr << label << ": expected fallback candidate " << expected_tok
+                              << ", got " << actual_drafts[d_idx] << '\n';
+                    ++failures;
+                }
+                if (actual_conf[d_idx] != 0.0F || std::signbit(actual_conf[d_idx])) {
+                    std::cerr << label << ": expected 0.0F confidence, got " << actual_conf[d_idx]
+                              << '\n';
+                    ++failures;
+                }
+                for (int c = 0; c < kCandidates; ++c) {
+                    const float expected_q = c == 0 ? 1.0F : 0.0F;
+                    const float got_q      = actual_q[d_idx * kCandidates + c];
+                    if (!(got_q == expected_q)) {
+                        std::cerr << label << ": q[" << c << "] = " << got_q << " != "
+                                  << expected_q << '\n';
+                        ++failures;
+                    }
+                }
+            }
+        }
+        failures += scratch.verify_guards(std::string(label) + " workspace");
+    };
+
+    check_fill("degenerate -inf", -std::numeric_limits<float>::infinity());
+    check_fill("degenerate nan", std::numeric_limits<float>::quiet_NaN());
+    return failures;
+}
+
 void add_gathered_selector_cases(ninfer::test::OpSuite& suite);
 
 void add_candidate_selector_cases(ninfer::test::OpSuite& suite) {
@@ -1235,4 +1342,7 @@ void add_candidate_selector_cases(ninfer::test::OpSuite& suite) {
     suite.add("candidate_selector/nvfp4/masked/lattice/b7_k15",
               [] { return Fixture(15).run_nvfp4(true, 7); },
               {{"execution", "graph"}, {"suite", "selector"}});
+    suite.add("candidate_selector/degenerate_scores",
+              [] { return run_degenerate_scores(); },
+              {{"execution", "direct"}, {"suite", "selector"}});
 }

@@ -206,7 +206,6 @@ bool SessionImpl::prepare_pause(SequenceHandle handle, runtime::PauseAction acti
     const auto index = lane(handle);
     auto& state      = sequences[index];
     auto& control    = requests[index];
-    control.capture_reservation.reset();
     const auto released = checkpoint_release_set(host_victims);
     if (!released) return false;
     ContextDemand demand;
@@ -237,6 +236,7 @@ bool SessionImpl::prepare_pause(SequenceHandle handle, runtime::PauseAction acti
             }
         }
     }
+    control.capture_reservation.reset();
     pause_reservation_.emplace(PauseReservation{.sequence      = handle,
                                                 .action        = action,
                                                 .placement     = std::move(placement),

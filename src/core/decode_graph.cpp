@@ -125,8 +125,9 @@ std::vector<cudaGraphNode_t> kernel_chain(cudaGraphNode_t root, std::size_t size
 } // namespace
 
 void DecodeGraphSection::begin(cudaStream_t stream) {
-    nodes_   = captured_nodes(active_capture(stream));
-    enabled_ = true;
+    nodes_ = captured_nodes(active_capture(stream));
+    cooperative_.clear();
+    enabled_state_ = 1;
 }
 
 void DecodeGraphSection::end(cudaStream_t stream) {
@@ -152,8 +153,15 @@ void DecodeGraphSection::end(cudaStream_t stream) {
 
 void DecodeGraphSection::capture(cudaStream_t stream, const std::function<void()>& body) {
     begin(stream);
-    body();
-    end(stream);
+    try {
+        body();
+        end(stream);
+    } catch (...) {
+        nodes_.clear();
+        cooperative_.clear();
+        enabled_state_ = 1;
+        throw;
+    }
 }
 
 DecodeGraphDefinition::~DecodeGraphDefinition() { reset(); }

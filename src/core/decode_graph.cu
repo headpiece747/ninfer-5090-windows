@@ -10,7 +10,9 @@ __global__ void idle_graph_kernel() {}
 
 void DecodeGraphSection::set_enabled(const DecodeGraphExecutable& executable, bool enabled) {
     if (!executable.ready()) throw std::logic_error("graph section has no executable");
-    if (enabled == enabled_) return;
+    const std::int8_t target = enabled ? 1 : 0;
+    if (enabled_state_ == target) return;
+    enabled_state_ = -1;
     for (const auto node : nodes_)
         CUDA_CHECK(cudaGraphNodeSetEnabled(executable.exec_, node, enabled));
 
@@ -23,7 +25,7 @@ void DecodeGraphSection::set_enabled(const DecodeGraphExecutable& executable, bo
     for (const auto& kernel : cooperative_)
         CUDA_CHECK(cudaGraphExecKernelNodeSetParams(executable.exec_, kernel.node,
                                                     enabled ? &kernel.original : &idle));
-    enabled_ = enabled;
+    enabled_state_ = target;
 }
 
 } // namespace ninfer

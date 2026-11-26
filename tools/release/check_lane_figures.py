@@ -147,20 +147,33 @@ def main() -> int:
             stale.append(f"{launcher} / {TABLE_CELL}: cell carries source={cell.get('source')!r}, "
                          "so it is not a measured fingerprint")
             continue
-        measured_tok = float(cell.get("decode_avg") or 0.0)
-        if measured_tok and abs(measured_tok / float(profile["tok"]) - 1.0) > TOK_TOLERANCE:
-            stale.append(f"{launcher} / {TABLE_CELL}: fingerprint {measured_tok:.1f} against the table's "
+        measured_tok = cell.get("decode_avg")
+        if (isinstance(measured_tok, bool)
+                or not isinstance(measured_tok, (int, float))
+                or float(measured_tok) <= 0.0):
+            stale.append(f"{launcher} / {TABLE_CELL}: fingerprint missing or non-positive "
+                         f"decode_avg ({measured_tok!r})")
+        elif abs(float(measured_tok) / float(profile["tok"]) - 1.0) > TOK_TOLERANCE:
+            stale.append(f"{launcher} / {TABLE_CELL}: fingerprint {float(measured_tok):.1f} against the table's "
                          f"{profile['tok']} tok/s")
         measured_acc = cell.get("accept_rate")
-        if isinstance(measured_acc, (int, float)):
-            table_acc = float(str(profile["acc"]).rstrip("%"))
-            if abs(float(measured_acc) * 100.0 - table_acc) > ACC_TOLERANCE:
-                stale.append(f"{launcher} / {TABLE_CELL}: fingerprint acceptance "
-                             f"{float(measured_acc) * 100:.1f}% against the table's {table_acc:.1f}%")
+        profile_acc_str = str(profile["acc"]).rstrip("%")
+        is_numeric_acc = bool(profile_acc_str) and profile_acc_str.upper() != "N/A"
+        if not isinstance(measured_acc, bool) and isinstance(measured_acc, (int, float)):
+            if is_numeric_acc:
+                table_acc = float(profile_acc_str)
+                if abs(float(measured_acc) * 100.0 - table_acc) > ACC_TOLERANCE:
+                    stale.append(f"{launcher} / {TABLE_CELL}: fingerprint acceptance "
+                                 f"{float(measured_acc) * 100:.1f}% against the table's {table_acc:.1f}%")
+        elif is_numeric_acc:
+            stale.append(f"{launcher} / {TABLE_CELL}: fingerprint missing accept_rate against "
+                         f"the table's {profile['acc']}")
 
     # The fingerprint's engine certifies the record; the table's certifies the published numbers. Without the
     # second, a green gate stands over figures measured on a binary the tree no longer builds.
-    if args.table_engine and args.table_engine != current_engine:
+    if not args.table_engine:
+        stale.append("the published table has no MEASURED_ENGINE set")
+    elif args.table_engine != current_engine:
         stale.append(f"the published table was measured on engine {args.table_engine[:12]}, tree has "
                      f"{current_engine[:12]}")
 

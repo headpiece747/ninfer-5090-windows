@@ -2,6 +2,7 @@
 
 #include <cuda_runtime.h>
 
+#include <cstdint>
 #include <functional>
 #include <span>
 #include <vector>
@@ -39,7 +40,7 @@ private:
 
     std::vector<cudaGraphNode_t> nodes_;
     std::vector<CooperativeKernel> cooperative_;
-    bool enabled_ = true;
+    std::int8_t enabled_state_ = 1;
 };
 
 class DecodeGraphDefinition {

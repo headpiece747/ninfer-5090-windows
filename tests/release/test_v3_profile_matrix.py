@@ -1,0 +1,131 @@
+"""Regression tests for v3_profile_matrix log and request-JSONL parsers."""
+
+from __future__ import annotations
+
+import json
+import re
+import sys
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO / "tools" / "release"))
+sys.path.insert(0, str(REPO / "tools" / "bench"))
+
+from lane_fingerprint import acceptance_rate  # noqa: E402
+from v3_profile_matrix import parse_capacity, parse_spec_jsonl  # noqa: E402
+
+
+def test_parse_capacity_three_line_banner_with_zero_bytes() -> None:
+    banner = "\n".join([
+        "2026-11-26 10:56:10.278  INFO  capacity | kv fp8 | linear state fp32 | 1 ranks | 1 active lanes",
+        "2026-11-26 10:56:10.278  INFO  context | device 11.6 GiB across 1 rank | host 8.00 GiB | KV ~337,042 tokens | ~1.3 x 262144-token contexts",
+        "2026-11-26 10:56:10.278  INFO  rank 0 | node 0 device 0 | budget 30.3 GiB | runtime 12.9 GiB | startup free 0 B",
+    ])
+    assert parse_capacity(banner) == {
+        "kv_tokens": 337042,
+        "runtime_gib": 12.9,
+        "free_gib": 0.0,
+    }
+
+
+def test_parse_capacity_three_line_banner_mib_and_legacy() -> None:
+    modern = "\n".join([
+        "context | device 10.4 GiB | host 8.00 GiB | KV ~403,843 tokens | ~1.5 x 262144",
+        "rank 0 | node 0 device 0 | budget 30.3 GiB | runtime 12.0 GiB | startup free 212.0 MiB",
+    ])
+    assert parse_capacity(modern) == {
+        "kv_tokens": 403843,
+        "runtime_gib": 12.0,
+        "free_gib": 0.207,
+    }
+    legacy = "capacity | KV 382,720 tokens | runtime 9.49 GiB | free 584.7 MiB | pages 4096/4096"
+    assert parse_capacity(legacy) == {
+        "kv_tokens": 382720,
+        "runtime_gib": 9.49,
+        "free_gib": 0.571,
+        "pages": "4096/4096",
+    }
+
+
+def test_parse_spec_jsonl_ignores_throughput_and_skips_probe_and_warmup(tmp_path: Path) -> None:
+    jsonl = tmp_path / "req.jsonl"
+    rows = [
+        {"event": "startup_config"},
+        {"event": "server_start"},
+        # req#1: 16-token probe now emits speculative stats
+        {"event": "request_done", "speculative": {
+            "backend": "dflash2", "draft_window": 9, "rounds": 4,
+            "accepted_tokens": 10, "drafted_tokens": 28, "fallback_steps": 1,
+            "accepted_per_position": [3, 1, 1],
+        }},
+        # periodic 2s throughput snapshot must NOT be counted
+        {"event": "throughput", "speculative": {
+            "accepted_tokens": 190, "drafted_tokens": 454, "rounds": 52, "fallback_steps": 1,
+        }},
+        # req#2: discarded warmup (high acceptance) must be skipped by skip=2
+        {"event": "request_done", "speculative": {
+            "backend": "dflash2", "draft_window": 9, "rounds": 69,
+            "accepted_tokens": 330, "drafted_tokens": 613, "fallback_steps": 0,
+            "accepted_per_position": [61, 52, 45],
+        }},
+        # req#3..5: measured runs (298 / 909 each)
+        *[
+            {"event": "request_done", "speculative": {
+                "backend": "dflash2", "draft_window": 9, "rounds": 101,
+                "accepted_tokens": 298, "drafted_tokens": 909, "fallback_steps": 0,
+                "accepted_per_position": [72, 56, 42],
+            }}
+            for _ in range(3)
+        ],
+    ]
+    jsonl.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+    parsed = parse_spec_jsonl(jsonl, skip=2)
+    assert parsed["gen_records"] == 3
+    assert parsed["spec_rounds"] == 303
+    assert parsed["spec_accepted"] == 894
+    assert parsed["spec_drafted"] == 2727
+    assert parsed["spec_fallback_steps"] == 0
+    assert parsed["accept_rate"] == round(894 / 2727, 4)
+    assert parsed["accept_per_position"] == [216, 168, 126]
+
+
+def test_parse_spec_jsonl_skip_counts_non_speculative_probe(tmp_path: Path) -> None:
+    jsonl = tmp_path / "probe_no_spec.jsonl"
+    rows = [
+        {"event": "request_done"},
+        {"event": "request_done", "speculative": {
+            "backend": "dflash2", "draft_window": 9, "rounds": 50,
+            "accepted_tokens": 300, "drafted_tokens": 500, "fallback_steps": 0,
+        }},
+        {"event": "request_done", "speculative": {
+            "backend": "dflash2", "draft_window": 9, "rounds": 100,
+            "accepted_tokens": 200, "drafted_tokens": 800, "fallback_steps": 0,
+        }},
+    ]
+    jsonl.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+    parsed = parse_spec_jsonl(jsonl, skip=2)
+    assert parsed["gen_records"] == 1
+    assert parsed["spec_accepted"] == 200
+    assert parsed["spec_drafted"] == 800
+    assert parsed["accept_rate"] == 0.25
+
+
+def test_acceptance_rate_handles_zero_and_rejects_bool() -> None:
+    assert acceptance_rate({"accept_rate": 0.0}) == 0.0
+    assert acceptance_rate({"accept_rate": 0}) == 0.0
+    assert acceptance_rate({"accept_rate": 0.56}) == 0.56
+    assert acceptance_rate({"accept_rate": True}) is None
+    assert acceptance_rate({"accept_rate": False}) is None
+    assert acceptance_rate({"accept_rate": 1.5}) is None
+
+
+def test_fold_regex_does_not_cross_dict_entries() -> None:
+    sample = (
+        'dict(file="lane_a.bat", tok=100.0, acc="N/A", runtime="10.0 GiB", free="1.0 GiB"),\n'
+        'dict(file="lane_b.bat", tok=200.0, acc="50.0%", runtime="11.0 GiB", free="2.0 GiB"),\n'
+    )
+    pat = re.compile(
+        r'(file="lane_a\.bat",(?:(?!\bdict\().)*?)(tok=)([0-9.]+)(,\s*acc=")([0-9.]+%?)(")',
+        re.S,
+    )
+    assert pat.search(sample) is None
