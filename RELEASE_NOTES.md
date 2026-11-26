@@ -271,19 +271,19 @@ that earlier builds shipped.
 
 | Launcher | Artifact | Spec | Vision | Context | Decode | Draft accept |
 | --- | --- | --- | --- | --- | --- | --- |
-| `start_quasar_v3_dflash2_vision.bat` | QUASAR QAT | DFlash2 (7) | yes | 262,144 | **353 tok/s** | 55.7% |
-| `start_quasar_v3_mtp4_vision.bat` | QUASAR QAT | MTP (4) | yes | 262,144 | **215 tok/s** | 66.7% |
-| `start_ninfer_v3_dflash2_vision.bat` | NVFP4-full no-ex | DFlash2 (9) | yes | 262,144 | **275 tok/s** | 32.6% |
-| `start_ninfer_v3_mtp4_vision.bat` | NVFP4-full | MTP (4) | yes | 262,144 | 204 tok/s | 55.8% |
-| `start_swift_v3_dflash2_vision.bat` | Swift 1.5 | DFlash2 (7) | yes | 262,144 | **384 tok/s** | 62.2% |
-| `start_swift_v3_mtp4_vision.bat` | Swift 1.5 | MTP (5) | yes | 262,144 | 243 tok/s | 60.5% |
-| `start_nvidia_v3_dflash2_vision.bat` | NVIDIA | DFlash2 (9) | yes | 262,144 | **392 tok/s** | 54.6% |
-| `start_nvidia_v3_mtp4_vision.bat` | NVIDIA | MTP (4) | yes | 262,144 | 194 tok/s | 57.2% |
+| `start_quasar_v3_dflash2_vision.bat` | QUASAR QAT | DFlash2 (7) | yes | 262,144 | **236 tok/s** | 55.4% |
+| `start_quasar_v3_mtp4_vision.bat` | QUASAR QAT | MTP (4) | yes | 262,144 | **190 tok/s** | 67.6% |
+| `start_ninfer_v3_dflash2_vision.bat` | NVFP4-full no-ex | DFlash2 (9) | yes | 262,144 | **234 tok/s** | 37.1% |
+| `start_ninfer_v3_mtp4_vision.bat` | NVFP4-full | MTP (4) | yes | 262,144 | 182 tok/s | 53.1% |
+| `start_swift_v3_dflash2_vision.bat` | Swift 1.5 | DFlash2 (7) | yes | 262,144 | **309 tok/s** | 62.9% |
+| `start_swift_v3_mtp4_vision.bat` | Swift 1.5 | MTP (5) | yes | 262,144 | 197 tok/s | 65.1% |
+| `start_nvidia_v3_dflash2_vision.bat` | NVIDIA | DFlash2 (9) | yes | 262,144 | **344 tok/s** | 53.3% |
+| `start_nvidia_v3_mtp4_vision.bat` | NVIDIA | MTP (4) | yes | 262,144 | 187 tok/s | 56.8% |
 
 Every number was measured on an RTX 5090 with the exact arguments the launcher passes; every context
 ceiling is the highest value the engine accepts for that configuration -- the next step up is refused,
 not degraded. Decode is the column with the caveat (historical KV selection measured on 2026-10-13;
-current table folded on 2026-11-15 against engine `3959d3d68b6e`):
+current table folded on 2026-11-26 against engine `4f99d4cf49a5`):
 `start_swift_v3_dflash2_vision.bat` read 261.6, 290.8, 293.8, 295.5 and 319.3 tok/s in five runs on this
 machine - 22% from lowest to highest - and `start_ninfer_v3_mtp4_vision.bat` read 186.6 to 212.8. Decode
 moves with the card's thermal and power state, which is machine-specific, so no temperature is a target and
@@ -296,7 +296,7 @@ figure. Compare lanes to each other and expect your own absolute figures to diff
 across sessions, so it is the column to trust in a comparison. Each row carries the identity of what
 measured it, that cell's own spread and the run level it was taken at in
 `tools/release/lane_figures.json`, which also carries the card state where the run recorded one and which
-the pre-commit hook checks; the table above was re-folded on 2026-11-15 (`3959d3d68b6e`), superseding the
+the pre-commit hook checks; the table above was re-folded on 2026-11-26 (`4f99d4cf49a5`), superseding the
 2026-09-30 table, the 2026-10-07 re-measurement (10.3-48.7% lower on seven lanes), the 2026-10-09
 pass, and the 2026-10-13 KV-dtype pass (`lane_figures.json` records each row).
 **Three lanes ship `--kv-dtype k8v4`** - `start_quasar_v3_dflash2_vision.bat`,
@@ -362,8 +362,8 @@ is documented engine behaviour rather than a defect: acceptance compares a propo
 against the target argmax for its verify column, and the maintainer notes state that
 speculation "does not impose token or logits equality between different quantization,
 prefill or kernel paths" — the batched verify kernel is not the single-token decode path,
-so a near-tie can flip. Speculation measured roughly 2.4-4.8x faster across the current lanes
-(194.9-388.0 tok/s across all eight shipped profiles vs 80.1-84.8 tok/s non-speculative baseline).
+so a near-tie can flip. Speculation measured roughly 2.3-4.1x faster across the current lanes
+(181.8-344.0 tok/s across all eight shipped profiles vs 80.1-84.8 tok/s non-speculative baseline).
 
 ## Fixed in 1.1.0
 
@@ -399,8 +399,8 @@ so a near-tie can flip. Speculation measured roughly 2.4-4.8x faster across the 
 ## Known limitations
 
 - Every shipped profile reaches the full 262,144 context with Vision on the current five-image
-  product (`316,237-424,673` KV token capacity verified with `--memory-headroom 1024MiB` across all
-  eight launchers on engine `3959d3d68b6e`). Earlier builds had capped the retired NVFP4 image
+  product (`306,764-424,673` KV token capacity verified with `--memory-headroom 1024MiB` across all
+  eight launchers on engine `4f99d4cf49a5`). Earlier builds had capped the retired NVFP4 image
   because it carried 19.7 GiB of device weights.
 - **Upstream tracks an intermittent CUDA illegal-access failure under sustained MTP use**
   ([Neroued/ninfer#208](https://github.com/Neroued/ninfer/issues/208), open). It was reported against

@@ -32,10 +32,11 @@ def main() -> int:
     table = {p["file"]: p for p in profiles.PROFILES if p.get("file")}
     changed_total = 0
 
-    for doc in ("README.md", "RELEASE_NOTES.md"):
+    for doc in ("README.md", "RELEASE_NOTES.md", "docs/performance/lanes.md"):
         path = REPO / doc
         lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
         out, hits, skipped = [], 0, 0
+        is_lanes_doc = doc == "docs/performance/lanes.md"
         for line in lines:
             lane = next((f for f in table if f in line), None)
             if lane is None:
@@ -46,24 +47,44 @@ def main() -> int:
             # line is not an acceptance figure. The dry run caught this tool about to rewrite one into
             # the other on 2026-10-13, before it had touched a doc. A skipped line is left alone, and
             # the gate then reports any figure the fold did not reach.
-            if not (line.lstrip().startswith("|") and re.search(r"\d+\s*tok/s", line)
-                    and re.search(r"\d+\.\d+%", line)):
+            if is_lanes_doc:
+                is_figure_row = bool(line.lstrip().startswith("|")
+                                     and re.search(r"\|\s*\d+\.\d+\s*\|\s*\d+\.\d+%\s*\|", line))
+            else:
+                is_figure_row = bool(line.lstrip().startswith("|")
+                                     and re.search(r"\d+\s*tok/s", line)
+                                     and re.search(r"\d+\.\d+%", line))
+            if not is_figure_row:
                 skipped += 1
                 out.append(line)
                 continue
             entry = table[lane]
-            tok_new = f"{float(entry['tok']):.0f}"
             acc_new = f"{float(entry['acc'].rstrip('%')):.1f}%"
-            tok_hits = re.findall(r"(\d+)\s*tok/s", line)
-            acc_hits = re.findall(r"(\d+\.\d+)%", line)
-            print(f"  {doc} [{lane}]")
-            print(f"      doc:   tok={tok_hits} acc={acc_hits}")
-            print(f"      table: tok={tok_new} acc={acc_new}")
             new = line
-            if tok_hits:
-                new = re.sub(r"\d+(?=\s*tok/s)", tok_new, new, count=1)
-            if acc_hits:
-                new = re.sub(r"\d+\.\d+(?=%)", acc_new.rstrip("%"), new, count=1)
+            if is_lanes_doc:
+                tok_new = f"{float(entry['tok']):.1f}"
+                tok_hits = re.findall(r"\|\s*(\d+\.\d+)\s*\|\s*\d+\.\d+%\s*\|", line)
+                acc_hits = re.findall(r"\|\s*\d+\.\d+\s*\|\s*(\d+\.\d+)%\s*\|", line)
+                print(f"  {doc} [{lane}]")
+                print(f"      doc:   tok={tok_hits} acc={acc_hits}")
+                print(f"      table: tok={tok_new} acc={acc_new}")
+                new = re.sub(
+                    r"(\|\s*)\d+\.\d+(\s*\|\s*)\d+\.\d+(%\s*\|)",
+                    rf"\g<1>{tok_new}\g<2>{acc_new.rstrip('%')}\g<3>",
+                    new,
+                    count=1,
+                )
+            else:
+                tok_new = f"{float(entry['tok']):.0f}"
+                tok_hits = re.findall(r"(\d+)\s*tok/s", line)
+                acc_hits = re.findall(r"(\d+\.\d+)%", line)
+                print(f"  {doc} [{lane}]")
+                print(f"      doc:   tok={tok_hits} acc={acc_hits}")
+                print(f"      table: tok={tok_new} acc={acc_new}")
+                if tok_hits:
+                    new = re.sub(r"\d+(?=\s*tok/s)", tok_new, new, count=1)
+                if acc_hits:
+                    new = re.sub(r"\d+\.\d+(?=%)", acc_new.rstrip("%"), new, count=1)
             if new != line:
                 hits += 1
             out.append(new)

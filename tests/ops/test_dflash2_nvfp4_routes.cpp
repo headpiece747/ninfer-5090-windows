@@ -12,6 +12,7 @@
 #include "core/decode_graph.h"
 #include "ops/op_tester.h"
 #include "ops/quantized_weight.h"
+#include "ops/ragged_fixture.h"
 #include "../../tools/support/state_record_fixture.h"
 
 #include <algorithm>
@@ -442,18 +443,82 @@ int verify_context_kv(std::int32_t width, std::int32_t batch, std::uint32_t seed
         cuda_synchronize();
         executable.launch(stream);
         cuda_synchronize(stream);
+
+        // Exercise zero-count replay preservation before running the oracle check below.
+        const std::vector<std::int32_t> zero_counts(batch, 0);
+        const std::vector<std::int32_t> bad_positions(columns, -1);
+        counts_device.copy_from_host(zero_counts.data(), batch * 4);
+        positions_device.copy_from_host(bad_positions.data(), columns * 4);
+        for (auto& buffer : cache_k) { buffer.fill(0x5a); }
+        for (auto& buffer : cache_v) { buffer.fill(0x5a); }
+        cuda_synchronize();
+        executable.launch(stream);
+        cuda_synchronize(stream);
+        for (int layer = 0; layer < kLayers; ++layer) {
+            const auto k_zero = from_device<std::uint16_t>(cache_k[layer].data(), cache_elements());
+            const auto v_zero = from_device<std::uint16_t>(cache_v[layer].data(), cache_elements());
+            if (!std::all_of(k_zero.begin(), k_zero.end(),
+                             [](std::uint16_t v) { return v == kCacheSentinel; }) ||
+                !std::all_of(v_zero.begin(), v_zero.end(),
+                             [](std::uint16_t v) { return v == kCacheSentinel; })) {
+                std::cerr << "zero-count graph replay overwrote cache at width=" << width << '\n';
+                return 1;
+            }
+        }
+
+        // Re-run full-count replay so the FP64 oracle and sentinel check below verify the output.
+        counts_device.copy_from_host(counts.data(), batch * 4);
+        positions_device.copy_from_host(positions.data(), columns * 4);
+        for (auto& buffer : cache_k) { buffer.fill(0x5a); }
+        for (auto& buffer : cache_v) { buffer.fill(0x5a); }
+        cuda_synchronize();
+        executable.launch(stream);
+        cuda_synchronize(stream);
         cuda_check(cudaStreamDestroy(stream), "destroy context graph stream");
     }
     records.copy_back();
 
     int failures = 0;
-
+    if (workspace.used() != 0 || workspace.peak_used() > std::max<std::size_t>(capacity, 1)) {
+        std::cerr << "context_kv workspace invariant failed\n";
+        ++failures;
+    }
+    failures += scratch.verify_guards("context_kv scratch");
     for (int layer = 0; layer < kLayers; ++layer) {
+        failures += cache_k[layer].verify_guards("context_kv cache_k") +
+                    cache_v[layer].verify_guards("context_kv cache_v");
+        const auto k_raw = from_device<std::uint16_t>(cache_k[layer].data(), cache_elements());
         const auto k_got = from_device_bf16(cache_k[layer].data(), cache_elements());
         const auto v_raw = from_device<std::uint16_t>(cache_v[layer].data(), cache_elements());
         std::vector<float> v_got(cache_elements());
         for (std::size_t index = 0; index < cache_elements(); ++index) {
             v_got[index] = half_to_f32(v_raw[index]);
+        }
+        std::vector<bool> written_slot_pos(static_cast<std::size_t>(kCacheLanes) * 2048U, false);
+        for (std::size_t col = 0; col < columns; ++col) {
+            const auto slot = static_cast<std::size_t>(state_records[col / width]);
+            const auto p    = static_cast<std::size_t>(positions[col] & 2047);
+            written_slot_pos[slot * 2048U + p] = true;
+        }
+        for (std::size_t slot = 0; slot < static_cast<std::size_t>(kCacheLanes); ++slot) {
+            for (std::size_t p = 0; p < 2048U; ++p) {
+                if (written_slot_pos[slot * 2048U + p]) continue;
+                for (std::size_t head = 0; head < 8U; ++head) {
+                    const std::size_t base =
+                        p + static_cast<std::size_t>(kCachePadded) * (head + 8U * slot);
+                    for (std::size_t dim = 0; dim < 128U; ++dim) {
+                        if (k_raw[base * 128U + dim] != kCacheSentinel ||
+                            v_raw[base * 128U + dim] != kCacheSentinel) {
+                            std::cerr << "untouched sentinel clobbered at layer=" << layer
+                                      << " slot=" << slot << " p=" << p << '\n';
+                            ++failures;
+                            break;
+                        }
+                    }
+                    if (failures > 0) break;
+                }
+                if (failures > 0) break;
+            }
         }
         // Full FP64 oracle for sampled (column, head, dim) cells.
         for (std::size_t column = 0; column < columns; column += std::max<std::size_t>(1, columns / 3)) {
@@ -525,6 +590,168 @@ int verify_context_kv(std::int32_t width, std::int32_t batch, std::uint32_t seed
     return failures;
 }
 
+int verify_context_kv_ragged(const std::vector<std::int32_t>& widths, std::uint32_t seed,
+                             bool graph) {
+    constexpr int kLayers = static_cast<int>(ops::kContextKVMaterializeLayers);
+    const std::int32_t batch = static_cast<std::int32_t>(widths.size());
+    std::int32_t total_tokens = 0;
+    for (const std::int32_t w : widths) { total_tokens += w; }
+    RaggedFixture ragged(widths);
+    std::array<PackedWeight, kLayers> keys;
+    std::array<PackedWeight, kLayers> values;
+    std::array<DeviceBuffer, kLayers> key_device;
+    std::array<DeviceBuffer, kLayers> value_device;
+    std::vector<std::vector<float>> norms(kLayers);
+    std::vector<DeviceBuffer> norm_device(kLayers);
+    for (int layer = 0; layer < kLayers; ++layer) {
+        keys[layer]         = nvfp4_weight(1024, kHidden, 901U + 2U * layer);
+        values[layer]       = nvfp4_weight(1024, kHidden, 902U + 2U * layer);
+        key_device[layer]   = payload_device(keys[layer].payload);
+        value_device[layer] = payload_device(values[layer].payload);
+        norms[layer].resize(128);
+        for (int dim = 0; dim < 128; ++dim) {
+            norms[layer][dim] =
+                bf16_to_f32(f32_to_bf16(0.75F + static_cast<float>((dim * 5 + layer) % 19) *
+                                                         (1.0F / 128.0F)));
+        }
+        norm_device[layer] = to_device_bf16(norms[layer]);
+    }
+    std::vector<float> context(static_cast<std::size_t>(total_tokens) * kHidden);
+    std::vector<std::int32_t> positions(total_tokens);
+    std::vector<std::int32_t> seq_of_col(total_tokens);
+    std::int32_t col = 0;
+    for (std::int32_t seq = 0; seq < batch; ++seq) {
+        for (std::int32_t i = 0; i < widths[seq]; ++i, ++col) {
+            for (std::int32_t row = 0; row < kHidden; ++row) {
+                context[static_cast<std::size_t>(col) * kHidden + row] =
+                    pattern_value(seed, row, col, 1.0F / 128.0F);
+            }
+            positions[col]  = 23 + seq * 197 + i * 7;
+            seq_of_col[col] = seq;
+        }
+    }
+    std::vector<std::int32_t> state_records(batch);
+    for (std::int32_t seq = 0; seq < batch; ++seq) { state_records[seq] = seq % kCacheLanes; }
+
+    DeviceBuffer context_device   = to_device_bf16(context);
+    DeviceBuffer positions_device = to_device_i32(positions);
+    std::vector<GuardedDeviceBuffer> cache_k;
+    std::vector<GuardedDeviceBuffer> cache_v;
+    std::vector<Tensor> cache_fields;
+    std::array<ops::ContextKVMaterializeLayerView, kLayers> views;
+    for (int layer = 0; layer < kLayers; ++layer) {
+        cache_k.emplace_back(cache_elements() * sizeof(std::uint16_t));
+        cache_v.emplace_back(cache_elements() * sizeof(std::uint16_t));
+        cache_k[layer].fill(0x5a);
+        cache_v[layer].fill(0x5a);
+        views[layer] = ops::ContextKVMaterializeLayerView{
+            keys[layer].device_weight(key_device[layer].span()),
+            values[layer].device_weight(value_device[layer].span()),
+            Tensor(norm_device[layer].span(), DType::BF16, {128}),
+            {},
+        };
+        cache_fields.emplace_back(cache_k[layer].span(), DType::BF16,
+                                  std::initializer_list<std::int32_t>{128, kCachePadded, 8,
+                                                                      kCacheLanes});
+        cache_fields.emplace_back(cache_v[layer].span(), DType::FP16,
+                                  std::initializer_list<std::int32_t>{128, kCachePadded, 8,
+                                                                      kCacheLanes});
+    }
+    tool::StateRecordFixture records(cache_fields, 3);
+    const std::vector<std::int64_t> offsets = records.record_offsets(state_records);
+    DeviceBuffer offsets_device             = to_device(offsets);
+    const Tensor offsets_tensor(offsets_device.span(), DType::I64, {batch});
+    for (int layer = 0; layer < kLayers; ++layer) {
+        views[layer].cache = {records.field(2U * layer, offsets_tensor),
+                              records.field(2U * layer + 1U, offsets_tensor), 2048U,
+                              static_cast<std::uint32_t>(kCachePadded), 8, 128};
+    }
+    const std::size_t capacity = ops::context_kv_materialize_workspace_capacity_bytes(
+        kContextProfile, total_tokens, total_tokens, batch, batch);
+    GuardedDeviceBuffer scratch(std::max<std::size_t>(capacity, 1));
+    MemoryArena workspace(scratch.span());
+    Tensor context_tensor(context_device.span(), DType::BF16, {kHidden, total_tokens});
+    Tensor positions_tensor(positions_device.span(), DType::I32, {total_tokens});
+    if (!graph) {
+        ops::context_kv_materialize(context_tensor, ragged.view, positions_tensor, views,
+                                    kContextProfile, workspace,
+                                    ninfer::test::cuda_environment().default_execution);
+        cuda_synchronize();
+    } else {
+        records.upload();
+        cudaStream_t stream = nullptr;
+        cuda_check(cudaStreamCreateWithFlags(&stream, cudaStreamNonBlocking), "ragged stream");
+        DecodeGraphDefinition definition;
+        DecodeGraphExecutable executable;
+        const auto capture_exec = ninfer::test::cuda_environment().context.execution_view(stream);
+        definition.capture(stream, [&] {
+            ops::context_kv_materialize(context_tensor, ragged.view, positions_tensor, views,
+                                        kContextProfile, workspace, capture_exec);
+        });
+        executable.instantiate(definition);
+        for (auto& buffer : cache_k) { buffer.fill(0x5a); }
+        for (auto& buffer : cache_v) { buffer.fill(0x5a); }
+        cuda_synchronize();
+        executable.launch(stream);
+        cuda_synchronize(stream);
+        cuda_check(cudaStreamDestroy(stream), "destroy ragged stream");
+    }
+    records.copy_back();
+    int failures = 0;
+    if (workspace.used() != 0 || workspace.peak_used() > std::max<std::size_t>(capacity, 1)) {
+        std::cerr << "ragged workspace invariant failed\n";
+        ++failures;
+    }
+    failures += scratch.verify_guards("ragged scratch");
+    for (int layer = 0; layer < kLayers; ++layer) {
+        failures += cache_k[layer].verify_guards("ragged cache_k") +
+                    cache_v[layer].verify_guards("ragged cache_v");
+        const auto k_got = from_device_bf16(cache_k[layer].data(), cache_elements());
+        const auto v_raw = from_device<std::uint16_t>(cache_v[layer].data(), cache_elements());
+        for (std::size_t column = 0; column < static_cast<std::size_t>(total_tokens);
+             column += std::max<std::size_t>(1, static_cast<std::size_t>(total_tokens) / 3)) {
+            const std::int32_t position = positions[column];
+            const std::size_t slot      = static_cast<std::size_t>(state_records[seq_of_col[column]]);
+            for (const std::int32_t head : {0, 7}) {
+                std::vector<double> key_raw(128), key_normed(128);
+                for (int dim = 0; dim < 128; ++dim) {
+                    const std::int32_t row = head * 128 + dim;
+                    double sum             = 0.0;
+                    for (std::int32_t input = 0; input < kHidden; ++input) {
+                        sum += quantized_weight::logical_weight_fp64(keys[layer], row, input) *
+                               context[column * kHidden + input];
+                    }
+                    key_raw[dim] = sum;
+                }
+                double square = 0.0;
+                for (int dim = 0; dim < 128; ++dim) { square += key_raw[dim] * key_raw[dim]; }
+                const double inverse = 1.0 / std::sqrt(square / 128.0 + 1.0e-6);
+                for (int dim = 0; dim < 128; ++dim) {
+                    key_normed[dim] = key_raw[dim] * inverse * norms[layer][dim];
+                }
+                const double a_x = rope_angle(position, 0);
+                const double kx = key_normed[0] * std::cos(a_x) - key_normed[64] * std::sin(a_x);
+                const std::int64_t base =
+                    (position & 2047) + static_cast<std::int64_t>(kCachePadded) * (head + 8 * slot);
+                if (!sample_ok(k_got[base * 128 + 0], kx, 4.0e-2)) {
+                    std::cerr << "ragged K mismatch total=" << total_tokens << '\n';
+                    ++failures;
+                }
+                double v0 = 0.0;
+                for (std::int32_t input = 0; input < kHidden; ++input) {
+                    v0 += quantized_weight::logical_weight_fp64(values[layer], head * 128, input) *
+                          context[column * kHidden + input];
+                }
+                if (!sample_ok(half_to_f32(v_raw[base * 128]), v0, 4.0e-2)) {
+                    std::cerr << "ragged V mismatch total=" << total_tokens << '\n';
+                    ++failures;
+                }
+            }
+        }
+    }
+    return failures;
+}
+
 } // namespace
 
 int main() {
@@ -551,6 +778,8 @@ int main() {
     failures += verify_context_kv(1, 1, 801U, false);
     failures += verify_context_kv(16, 1, 803U, false);
     failures += verify_context_kv(3, 2, 805U, false);
+    failures += verify_context_kv(80, 1, 806U, false);
+    failures += verify_context_kv(96, 1, 808U, false);
     // The served boundary measured this session sits between 228 and 265 context tokens: acceptance
     // is healthy at 228 and exactly zero at 265, with 256 the only round quantum in between. The set
     // above reaches 16, so the oracle could not see it. These three put it on the boundary, one past
@@ -564,6 +793,19 @@ int main() {
     failures += verify_context_kv(16, 1, 803U, true);
     failures += verify_context_kv(3, 2, 805U, true);
     failures += verify_context_kv(9, 2, 809U, true);
+    failures += verify_context_kv(80, 1, 817U, true);
+    failures += verify_context_kv(96, 1, 819U, true);
+    failures += verify_context_kv(256, 1, 821U, true);
+    failures += verify_context_kv(257, 1, 823U, true);
+    std::cerr << "section: context ragged\n";
+    failures += verify_context_kv_ragged({7, 9, 11}, 901U, false);
+    failures += verify_context_kv_ragged({40, 40}, 903U, false);
+    failures += verify_context_kv_ragged({48, 48}, 905U, false);
+    failures += verify_context_kv_ragged({128, 128}, 907U, false);
+    failures += verify_context_kv_ragged({130, 140}, 909U, false);
+    failures += verify_context_kv_ragged({7, 9, 11}, 911U, true);
+    failures += verify_context_kv_ragged({128, 128}, 913U, true);
+    failures += verify_context_kv_ragged({130, 140}, 915U, true);
     std::cout << (failures == 0 ? "OK" : "FAIL") << " dflash2 nvfp4 routes\n";
     return failures == 0 ? 0 : 1;
     } catch (const std::exception& error) {

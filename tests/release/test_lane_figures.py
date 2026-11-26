@@ -166,3 +166,25 @@ def test_no_build_skips_with_a_note(tmp_path: Path) -> None:
     code, output = run_gate(figures, absent, tmp_path)
     assert code == 0, output
     assert "SKIP" in output and "no figure is in play" in output
+
+
+def test_run_level_lanes_mismatch_fails(tmp_path: Path) -> None:
+    figures, serve = fixture(tmp_path)
+    payload = json.loads(figures.read_text(encoding="utf-8"))
+    payload["run_level"] = {"lanes": 8, "median_vs_table_pct": 0.0, "min_pct": 0.0, "max_pct": 0.0}
+    figures.write_text(json.dumps(payload), encoding="utf-8")
+    code, output = run_gate(figures, serve, tmp_path)
+    assert code == 1, output
+    assert "run_level.lanes" in output
+
+
+def test_require_all_lanes_fails_on_partial_record(tmp_path: Path) -> None:
+    figures, serve = fixture(tmp_path)
+    engine = hashlib.sha256(serve.read_bytes()).hexdigest()
+    completed = subprocess.run(
+        [sys.executable, str(GATE), "--figures", str(figures), "--serve", str(serve),
+         "--models", str(tmp_path), "--table-engine", engine, "--require-all-lanes"],
+        capture_output=True, encoding="utf-8", errors="replace", check=False)
+    output = (completed.stdout or "") + (completed.stderr or "")
+    assert completed.returncode == 1, output
+    assert "missing shipped lane" in output

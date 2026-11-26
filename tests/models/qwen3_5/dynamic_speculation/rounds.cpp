@@ -1,16 +1,31 @@
 #include "suite.h"
+#include "core/decode_graph.h"
 #include "symbol_interpose.h"
 #include "models/qwen3_5/execution/draft.h"
 
 #include <array>
-#ifndef _WIN32
 #include <map>
 
 namespace {
-thread_local cudaGraphExec_t last_graph_launch = nullptr;
-thread_local std::size_t graph_launch_count    = 0;
+thread_local void* last_graph_launch        = nullptr;
+thread_local std::size_t graph_launch_count = 0;
+
+#ifdef _WIN32
+void record_graph_launch(void* executable) noexcept {
+    last_graph_launch = executable;
+    ++graph_launch_count;
+}
+
+struct ScopedLaunchObserver {
+    ninfer::DecodeGraphExecutable::LaunchObserver previous;
+    ScopedLaunchObserver() noexcept
+        : previous(ninfer::DecodeGraphExecutable::set_launch_observer(&record_graph_launch)) {}
+    ~ScopedLaunchObserver() { (void)ninfer::DecodeGraphExecutable::set_launch_observer(previous); }
+};
+#endif
 } // namespace
 
+#ifndef _WIN32
 extern "C" cudaError_t CUDARTAPI cudaGraphLaunch(cudaGraphExec_t executable, cudaStream_t stream) {
     static const auto launch =
         ninfer::test::next_symbol<cudaError_t (*)(cudaGraphExec_t, cudaStream_t)>(
@@ -168,9 +183,10 @@ void exercise_rounds(NativeRankFixture& fixture, models::qwen::Frontend& fronten
     const auto k       = options.speculative.draft_tokens;
     const auto path    = fixture.session_plan.decode_path;
     const auto backend = options.speculative.backend;
-#ifndef _WIN32
-    std::map<std::size_t, cudaGraphExec_t> shared_verify;
+#ifdef _WIN32
+    ScopedLaunchObserver launch_observer;
 #endif
+    std::map<std::size_t, void*> shared_verify;
     const auto run = [&](std::vector<unsigned> extents, bool cancel_last = false) {
         const auto batch  = extents.size();
         const auto active = std::span{members}.first(batch);
@@ -187,13 +203,10 @@ void exercise_rounds(NativeRankFixture& fixture, models::qwen::Frontend& fronten
             auto& drafts = fixture.rank().resources.frame.mtp->drafts;
             CUDA_CHECK(cudaMemset(drafts.data, 0xff, drafts.bytes()));
         }
-#ifndef _WIN32
         const auto before_launch = graph_launch_count;
-#endif
         auto pending             = driver.decode_extents(
             active, extents, constraints, [&](const runtime::DecisionRequest& r) {
                 // The target has launched and the constrained decision has not been supplied yet.
-#ifndef _WIN32
                 if (path == ExecutionPath::Graph)
                     check(graph_launch_count == before_launch + 1,
                                       "resident round submitted more than one proposal/target graph");
@@ -204,10 +217,6 @@ void exercise_rounds(NativeRankFixture& fixture, models::qwen::Frontend& fronten
                     check(it->second == last_graph_launch,
                                       "MTP depths launched different target executables");
                 }
-#else
-                (void)path;
-                (void)backend;
-#endif
                 runtime::DecisionInput masks{.stage = r.stage};
                 check(r.rows.size() == std::ranges::count(constraints, 1),
                                   "grammar included an unconstrained row");

@@ -551,8 +551,9 @@ void add_ragged_cases(OpSuite& suite, KvCacheStorage storage) {
                 {.name = "unaligned_one_long", .lengths = {3, 129, 2}, .offset_bf16 = true});
         }
     }
-    for (int len : {1, 8, 16, 80, 81, 192, 193, 256, 257, 512})
+    for (int len : {1, 8, 9, 10, 16, 80, 81, 192, 193, 256, 257, 512})
         cases.push_back({"single_" + std::to_string(len), {len}, {63}});
+    cases.push_back({"mixed_dflash2_9_10", {9, 10, 3, 17}, {63, 64, 65, 0}});
     RaggedAttentionCase replay{"graph_device_maps", {}, {}, ContextBucket::K2, 0, true};
     replay.arena_operands = true;
     // Both compact maps exceed their 64-entry inline capacity.

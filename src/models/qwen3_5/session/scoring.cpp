@@ -58,7 +58,8 @@ void SessionImpl::advance_score() {
         return;
     }
     request.prefill->cursor = scoring->cursor;
-    const std::array unit{ExecutionUnit{handle, ExecutionUnitKind::Prefill, 0}};
+    const auto chunk_tokens = static_cast<std::uint32_t>(std::min(limit - scoring->cursor, prefill_chunk));
+    const std::array unit{ExecutionUnit{handle, ExecutionUnitKind::Prefill, chunk_tokens}};
     if (!reserve_units(unit)) throw std::logic_error("scoring lost its resident context capacity");
     const auto end   = std::min(limit, scoring->cursor + prefill_chunk);
     auto reservation = executor().try_reserve(runtime::FrameKind::Compute);

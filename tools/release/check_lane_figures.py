@@ -71,6 +71,8 @@ def main() -> int:
                         help="where the artifacts live; a test overrides it")
     parser.add_argument("--table-engine", default=MEASURED_ENGINE,
                         help="the engine the published table was measured on; a test overrides it")
+    parser.add_argument("--require-all-lanes", action=argparse.BooleanOptionalAction, default=None,
+                        help="require every published profile in PROFILES to appear in lanes")
     args = parser.parse_args()
 
     if not args.figures.is_file():
@@ -93,8 +95,25 @@ def main() -> int:
     engine_matches = recorded_engine == current_engine
     published = {profile["file"]: profile for profile in PROFILES}
     lanes = payload.get("lanes") or {}
+    require_all = (
+        args.require_all_lanes
+        if args.require_all_lanes is not None
+        else (args.figures.resolve() == FIGURES.resolve())
+    )
 
     stale: list[str] = []
+    if require_all:
+        missing_lanes = sorted(set(published) - set(lanes))
+        extra_lanes = sorted(set(lanes) - set(published))
+        if missing_lanes:
+            stale.append(f"missing shipped lane(s) in {args.figures.name}: {', '.join(missing_lanes)}")
+        if extra_lanes:
+            stale.append(f"unexpected lane(s) in {args.figures.name}: {', '.join(extra_lanes)}")
+    if "run_level" in payload:
+        rl = payload.get("run_level")
+        rl_lanes = rl.get("lanes") if isinstance(rl, dict) else None
+        if rl_lanes != len(lanes):
+            stale.append(f"run_level.lanes is {rl_lanes!r}, expected {len(lanes)} matching recorded lanes")
     checked = 0
     for launcher, entry in sorted(lanes.items()):
         checked += 1

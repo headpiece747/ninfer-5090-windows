@@ -550,6 +550,8 @@ struct Fixture {
                                      from_device<int>(draft_device.data(), draft_count), actual_q);
             failures += draft_device.verify_guards(label + " drafts");
             failures += q_device.verify_guards(label + " proposal_q");
+            draft_device.fill(0xff);
+            q_device.fill(0xff);
             launch(eager, true);
             cuda_synchronize();
             failures +=
@@ -799,9 +801,10 @@ struct Fixture {
         return lattice;
     }
 
-    int run_nvfp4(bool masked_graph = false) {
-        const std::vector<std::int32_t> candidate_ids    = make_candidate_ids();
-        const std::vector<std::uint16_t> projected_hidden = make_projected_hidden();
+    int run_nvfp4(bool masked_graph = false, int masked_batch = kMaxBatch, bool ties = false,
+                  bool dependent = false) {
+        std::vector<std::int32_t> candidate_ids    = make_candidate_ids();
+        std::vector<std::uint16_t> projected_hidden = make_projected_hidden();
         const std::vector<std::int32_t> anchors          = make_anchors();
         const std::vector<std::int32_t> base_positions   = make_base_positions();
         const std::vector<std::int32_t> tokens = accessed_tokens(candidate_ids, anchors);
@@ -825,7 +828,60 @@ struct Fixture {
             if (stable) break;
         }
         if (!stable) throw std::runtime_error("could not construct stable NVFP4 selector fixture");
-        const auto configs  = choose_configs(candidate_ids, lattice, base_positions);
+        if (ties) {
+            std::fill(unary_scores.begin(), unary_scores.end(), 0x1p120f);
+            std::fill(projected_hidden.begin(), projected_hidden.end(), 0);
+            for (std::size_t first = 0; first < candidate_ids.size(); first += kCandidates)
+                std::reverse(candidate_ids.begin() + first,
+                             candidate_ids.begin() + first + kCandidates);
+            lattice = build_lattice_nvfp4(candidate_ids, unary_scores, projected_hidden,
+                                          anchors, merged);
+        }
+        if (dependent) {
+            std::fill(unary_scores.begin(), unary_scores.end(), 0.0F);
+            lattice = build_lattice_nvfp4(candidate_ids, unary_scores, projected_hidden,
+                                          anchors, merged);
+            for (int b = 0; b < kMaxBatch; ++b) {
+                for (int c = 0; c < kCandidates; ++c)
+                    unary_scores[candidate_offset(b, 0, c)] = c == 5 ? 1000.0F : -1000.0F;
+                int left = 0, right = 1;
+                double largest = 0, midpoint = 0;
+                for (int c = 0; c < kCandidates; ++c)
+                    for (int d = 0; d < kCandidates; ++d) {
+                        const double actual = lattice[lattice_offset(b, 1, 5, c)] -
+                                              lattice[lattice_offset(b, 1, 5, d)];
+                        const double other = lattice[lattice_offset(b, 1, 0, c)] -
+                                             lattice[lattice_offset(b, 1, 0, d)];
+                        if (actual - other > largest) {
+                            largest  = actual - other;
+                            left     = c;
+                            right    = d;
+                            midpoint = (actual + other) / 2;
+                        }
+                    }
+                if (largest < 0.05) throw std::runtime_error("weak predecessor-sensitive fixture");
+                for (int c = 0; c < kCandidates; ++c)
+                    unary_scores[candidate_offset(b, 1, c)] = -1000.0F;
+                unary_scores[candidate_offset(b, 1, left)]  = static_cast<float>(-midpoint);
+                unary_scores[candidate_offset(b, 1, right)] = 0;
+            }
+            for (int b = 0; b < kMaxBatch; ++b)
+                for (int i = 2; i < steps; ++i)
+                    for (int c = 0; c < kCandidates; ++c)
+                        unary_scores[candidate_offset(b, i, c)] = c == 0 ? 1000.0F : -1000.0F;
+            lattice = build_lattice_nvfp4(candidate_ids, unary_scores, projected_hidden,
+                                          anchors, merged);
+        }
+        std::vector<ops::SamplingConfig> configs;
+        if (ties || dependent) {
+            configs.resize(kMaxBatch);
+            for (int b = 0; b < kMaxBatch; ++b) {
+                configs[b].temperature = ties && (b % 2 == 0) ? 1e-6f : 0.0F;
+                configs[b].seed        = 1234 + b;
+            }
+        } else {
+            configs = choose_configs(candidate_ids, lattice, base_positions);
+        }
         const auto expected = walk_oracle(candidate_ids, lattice, configs, base_positions);
 
         const std::size_t scale_offset =
@@ -918,7 +974,7 @@ struct Fixture {
             return err;
         };
         if (masked_graph) {
-            constexpr int batch_size        = kMaxBatch;
+            const int batch_size            = masked_batch;
             const std::size_t draft_count   = static_cast<std::size_t>(batch_size) * steps;
             const std::size_t q_count       = draft_count * kCandidates;
             GuardedDeviceBuffer draft_device(draft_count * sizeof(std::int32_t));
@@ -1068,6 +1124,8 @@ struct Fixture {
                 kProbabilityCriterion);
             failures += verify_draws(label, batch_size, candidate_ids, configs, base_positions,
                                      actual_d, actual_q);
+            draft_device.fill(0xff);
+            q_device.fill(0xff);
             ops::candidate_selector_path(ids, unary, hidden, anchor, predecessor, successor,
                                          kTokenDomain, position,
                                          static_cast<const ops::SamplingConfig*>(
@@ -1157,7 +1215,24 @@ void add_candidate_selector_cases(ninfer::test::OpSuite& suite) {
                   [=] { return Fixture(steps).run_nvfp4(); },
                   {{"execution", "direct"}, {"suite", "selector"}});
     for (int steps : {1, 15})
+        suite.add("candidate_selector/nvfp4/ties/k" + std::to_string(steps),
+                  [=] { return Fixture(steps).run_nvfp4(false, kMaxBatch, true); },
+                  {{"execution", "direct"}, {"suite", "selector"}});
+    for (int steps : {2, 15})
+        suite.add("candidate_selector/nvfp4/dependent/k" + std::to_string(steps),
+                  [=] { return Fixture(steps).run_nvfp4(false, kMaxBatch, false, true); },
+                  {{"execution", "direct"}, {"suite", "selector"}});
+    for (int steps : {1, 15})
         suite.add("candidate_selector/nvfp4/masked/k" + std::to_string(steps),
                   [=] { return Fixture(steps).run_nvfp4(true); },
                   {{"execution", "graph"}, {"suite", "selector"}});
+    suite.add("candidate_selector/nvfp4/masked/lattice/b3_k7",
+              [] { return Fixture(7).run_nvfp4(true, 3); },
+              {{"execution", "graph"}, {"suite", "selector"}});
+    suite.add("candidate_selector/nvfp4/masked/lattice/b7_k9",
+              [] { return Fixture(9).run_nvfp4(true, 7); },
+              {{"execution", "graph"}, {"suite", "selector"}});
+    suite.add("candidate_selector/nvfp4/masked/lattice/b7_k15",
+              [] { return Fixture(15).run_nvfp4(true, 7); },
+              {{"execution", "graph"}, {"suite", "selector"}});
 }

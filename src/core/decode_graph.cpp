@@ -5,12 +5,15 @@
 
 #include <cstdio>
 #include <algorithm>
+#include <atomic>
 #include <stdexcept>
 #include <string>
 #include <utility>
 
 namespace ninfer {
 namespace {
+
+std::atomic<DecodeGraphExecutable::LaunchObserver> g_launch_observer{nullptr};
 
 void check_graph(cudaError_t error, const char* operation) {
     if (error == cudaErrorMemoryAllocation) {
@@ -365,6 +368,14 @@ void DecodeGraphExecutable::launch(cudaStream_t stream) {
     nvtx::ScopedRange launch_range(nvtx::Name::CudaGraphLaunch, nvtx::Category::Graph);
     if (!ready()) { throw std::logic_error("cannot launch an empty CUDA Graph executable"); }
     check_graph(cudaGraphLaunch(exec_, stream), "cudaGraphLaunch");
+    if (auto* observer = g_launch_observer.load(std::memory_order_relaxed)) {
+        observer(static_cast<void*>(exec_));
+    }
+}
+
+DecodeGraphExecutable::LaunchObserver
+DecodeGraphExecutable::set_launch_observer(LaunchObserver observer) noexcept {
+    return g_launch_observer.exchange(observer, std::memory_order_relaxed);
 }
 
 bool DecodeGraphExecutable::ready() const noexcept { return exec_ != nullptr; }

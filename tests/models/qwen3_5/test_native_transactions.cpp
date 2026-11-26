@@ -1083,6 +1083,63 @@ public:
         expect_empty("replayed request retained physical resources after finishing");
         next_request();
 
+        // Active sequence paused and paused again mid-Replay must recover using saved->frontier.
+        const auto active_base = request(kPromptTokens);
+        const auto active_seq  = bind(active_base);
+        (void)finish_prefill(active_seq, kPromptTokens, false);
+        for (int step = 0; step < 3; ++step) {
+            reserve(active_seq, q35::ExecutionUnitKind::Decode, 1);
+            const std::array<q35::SequenceHandle, 1> members{active_seq};
+            const std::array<runtime::RoundBudget, 1> budgets{
+                {{.generated_tokens_remaining = 1}}};
+            auto pending = driver_.decode(members, budgets);
+            const std::array<runtime::CommitDecision, 1> keep{{{.accepted_tokens = 1}}};
+            (void)driver_.commit(std::move(pending), keep);
+        }
+        const auto active_frontier = kPromptTokens + 3;
+        require(program_.start_pause(active_seq, {runtime::PauseKind::ReleaseAndReplay, {0}}),
+                "active replay pause was not accepted");
+        auto active_first = settle();
+        require(active_first.paused && !active_first.paused->has_snapshot() &&
+                    active_first.paused->frontier() == active_frontier,
+                "active replay pause lost its frontier");
+        expect_empty("active replay pause retained execution resources");
+
+        const auto active_replay =
+            bind(active_base, 1, &*active_first.paused, q35::ExecutionUnitKind::Decode);
+        active_first.paused.reset();
+        reserve(active_replay, q35::ExecutionUnitKind::Replay);
+        const auto active_partial = driver_.replay(active_replay);
+        require(active_partial.processed_tokens == kChunk && !active_partial.complete,
+                "active replay did not yield after its first finite chunk");
+        require(program_.start_pause(active_replay, {runtime::PauseKind::ReleaseAndReplay, {0}}),
+                "partially replayed active request could not pause again");
+        auto active_second = settle();
+        require(active_second.paused && !active_second.paused->has_snapshot() &&
+                    active_second.paused->frontier() == active_frontier,
+                "repeated active replay pause lost its original frontier");
+        expect_empty("repeated active replay pause retained execution resources");
+
+        const auto active_resumed =
+            bind(active_base, 0, &*active_second.paused, q35::ExecutionUnitKind::Decode);
+        active_second.paused.reset();
+        std::uint32_t active_replayed = 0;
+        bool active_complete          = false;
+        for (unsigned step = 0; step < active_frontier / kChunk + 2; ++step) {
+            reserve(active_resumed, q35::ExecutionUnitKind::Replay);
+            const auto progress = driver_.replay(active_resumed);
+            active_replayed += progress.processed_tokens;
+            if (progress.complete) {
+                active_complete = true;
+                break;
+            }
+        }
+        require(active_complete && active_replayed == active_frontier,
+                "second active replay did not recover the entire active target");
+        decode_and_finish(active_resumed);
+        expect_empty("replayed active request retained physical resources after finishing");
+        next_request();
+
         // Cancellation owns the paused request by destroying its ResumeState; no request output
         // session or resumed lane is needed merely to reclaim a snapshot-free replay record.
         const auto to_cancel = bind(base);

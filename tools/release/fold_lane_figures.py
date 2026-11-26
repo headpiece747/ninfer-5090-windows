@@ -23,6 +23,12 @@ FIGURES = REPO / "tools" / "release" / "lane_figures.json"
 PROFILES = REPO / "tools" / "release" / "profiles.py"
 
 
+def _fmt_mem(gib: float) -> str:
+    if gib < 1.0:
+        return f"{int(round(gib * 1024.0))} MiB"
+    return f"{gib:.2f} GiB" if gib < 10.0 else f"{gib:.1f} GiB"
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--apply", action="store_true")
@@ -44,20 +50,36 @@ def main() -> int:
         if tok is None or acc is None:
             print(f"  {name}: code cell keys = {list(code)[:8]} (tok/accept not found)")
             continue
-        # this lane's entry in profiles.py: its own file=, then the tok=/acc= pair
-        pattern = re.compile(rf'(file="{re.escape(name)}",.*?)(tok=)([0-9.]+)(,\s*acc=")([0-9.]+%?)(")',
-                             re.S)
+        # this lane's entry in profiles.py: its own file=, then tok=/acc=/runtime=/free=
+        pattern = re.compile(
+            rf'(file="{re.escape(name)}",.*?)(tok=)([0-9.]+)(,\s*acc=")([0-9.]+%?)(")',
+            re.S)
         match = pattern.search(text)
         if not match:
             print(f"  {name}: no tok=/acc= pair matched in profiles.py")
             continue
         new_tok = f"{float(tok):.1f}"
         new_acc = f"{float(acc) * 100:.1f}%" if float(acc) <= 1.0 else f"{float(acc):.1f}%"
-        if match.group(3) == new_tok and match.group(5) == new_acc:
-            continue
-        changed.append((name, match.group(3), new_tok, match.group(5), new_acc))
-        text = text[:match.start(3)] + new_tok + text[match.end(3):match.start(5)] + new_acc + \
-            text[match.end(5):]
+        pair_changed = (match.group(3) != new_tok or match.group(5) != new_acc)
+        if pair_changed:
+            changed.append((name, match.group(3), new_tok, match.group(5), new_acc))
+            text = (text[:match.start(3)] + new_tok + text[match.end(3):match.start(5)] + new_acc +
+                    text[match.end(5):])
+
+        cap = entry.get("capacity") if isinstance(entry.get("capacity"), dict) else None
+        if cap and cap.get("runtime_gib") is not None and cap.get("free_gib") is not None:
+            new_rt = _fmt_mem(float(cap["runtime_gib"]))
+            new_fr = _fmt_mem(float(cap["free_gib"]))
+            mem_pat = re.compile(
+                rf'(file="{re.escape(name)}",.*?)(runtime=")([^"]*)(",\s*free=")([^"]*)(")',
+                re.S)
+            mem_match = mem_pat.search(text)
+            if mem_match and (mem_match.group(3) != new_rt or mem_match.group(5) != new_fr):
+                text = (text[:mem_match.start(3)] + new_rt +
+                        text[mem_match.end(3):mem_match.start(5)] + new_fr +
+                        text[mem_match.end(5):])
+                if not pair_changed:
+                    changed.append((name, new_tok, new_tok, new_acc, new_acc))
 
     # The table's figures now come from this record, so the table's engine is this record's engine. Without
     # the rewrite, a fold leaves `check_lane_figures.py` certifying the record against a table that still

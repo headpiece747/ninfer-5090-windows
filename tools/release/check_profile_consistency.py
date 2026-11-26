@@ -21,7 +21,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from make_launchers_v3 import render  # noqa: E402
-from profiles import PROFILES, QUASAR, NVFP4FULL, cli_args, launcher_args, template_path  # noqa: E402
+from profiles import MEASURED_ENGINE, PROFILES, QUASAR, NVFP4FULL, cli_args, launcher_args, template_path  # noqa: E402
 from v3_profile_matrix import build_args  # noqa: E402
 from bench_opencode_settings import PROFILES as BENCH_PROFILES  # noqa: E402
 
@@ -112,6 +112,22 @@ def main() -> int:
                   "a doc table is a transcription site: it must match profiles.PROFILES")
             check(f"{doc_path.name} quotes {profile['file']}'s acceptance {profile['acc']}",
                   f"| {profile['acc']} |" in text)
+
+    lanes_doc = WT / "docs" / "performance" / "lanes.md"
+    lanes_text = read(lanes_doc)
+    for profile in PROFILES:
+        row = next((line for line in lanes_text.splitlines()
+                    if line.startswith("| `") and f"`{profile['file']}`" in line), "")
+        tok_cell = f"| {float(profile['tok']):.1f} |"
+        acc_cell = f"| {profile['acc']} |"
+        cfg_cell = f"| {profile['draft']} | {profile['kv_dtype']} |"
+        check(f"lanes.md quotes {profile['file']} at {tok_cell} and {acc_cell}",
+              tok_cell in row and acc_cell in row and cfg_cell in row,
+              f"row reads: {row.strip()[:120]}")
+    if MEASURED_ENGINE:
+        short_engine = MEASURED_ENGINE[:12]
+        check(f"README.md names MEASURED_ENGINE {short_engine}", short_engine in read(WT / "README.md"))
+        check(f"lanes.md names MEASURED_ENGINE {short_engine}", short_engine in lanes_text)
 
     print("\n=== opencode providers ===")
     if not OPENCODE.exists():

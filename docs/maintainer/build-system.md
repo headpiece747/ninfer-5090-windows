@@ -71,12 +71,12 @@ spdlog. A Python 3 interpreter is found when tests are enabled. Standalone Pytho
 conversion/evaluation scripts run separately from CMake and CTest.
 
 Shared CPU topology, affinity, worker startup and `TaskPool` belong to the ordinary C++
-`ninfer_cpu` library, linked with hwloc >= 2.5 and Threads. The x86 collective executor and CPUID
+`ninfer_cpu` library, linked on Linux with hwloc >= 2.5 and Threads (and using native Win32 processor-group/affinity APIs on Windows). The x86 collective executor and CPUID
 implementation belong to `ninfer_cpu_executor`, compiled only for `rtx5090`. CPU MoE, model execution
 when built with offload, and executor tests/benchmarks link it explicitly. Spark has no CPU expert
 executor or AVX objects; its CPU MoE Op entry reports unsupported. Artifact Host page population uses shared
 worker startup/affinity facilities directly, without depending on the arithmetic executor.
-Core's direct-file I/O uses liburing >= 2.5.
+Core's direct-file I/O uses liburing >= 2.5 on Linux and Win32 unbuffered/IOCP I/O on Windows.
 Its registered files and buffers are caller-owned; the queue creates no CUDA resources or threads.
 
 Distributed builds discover system `nccl.h` and `libnccl`. `ninfer_deployment` owns value-only

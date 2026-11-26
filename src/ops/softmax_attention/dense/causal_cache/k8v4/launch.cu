@@ -108,32 +108,18 @@ void execute_parallel(const CausalAttentionOperands& p, K8V4KvReadView cache,
         // The 24-head geometry has GroupSize 6, so its kernel bound `Tokens * GroupSize <= 64` admits
         // a 10-wide tile; the 16-head geometry's 8 stops at 8. The plan selects 9 and 10 only for the
         // first, and instantiating them for the second would fail that assert.
+        const auto run_tile = [&]<int Tokens>() {
+            parallel_grouped<G, Tokens>(p, cache, plan.partition, partial.view(), stream);
+        };
         if constexpr (G::GroupSize <= 6) {
-            switch (plan.query_tile) {
-#define NINFER_K8V4_PARALLEL(T)                                                                    \
-    case T:                                                                                        \
-        return parallel_grouped<G, T>(p, cache, plan.partition, partial.view(), stream)
-                NINFER_K8V4_PARALLEL(5);
-                NINFER_K8V4_PARALLEL(6);
-                NINFER_K8V4_PARALLEL(7);
-                NINFER_K8V4_PARALLEL(8);
-                // 9 and 10 exist so a 24-head model can cover a DFlash2 verify width in ONE query
-                // chunk instead of two, which is one KV read instead of two.
-                NINFER_K8V4_PARALLEL(9);
-                NINFER_K8V4_PARALLEL(10);
-#undef NINFER_K8V4_PARALLEL
-            }
-        } else {
-            switch (plan.query_tile) {
-#define NINFER_K8V4_PARALLEL(T)                                                                    \
-    case T:                                                                                        \
-        return parallel_grouped<G, T>(p, cache, plan.partition, partial.view(), stream)
-                NINFER_K8V4_PARALLEL(5);
-                NINFER_K8V4_PARALLEL(6);
-                NINFER_K8V4_PARALLEL(7);
-                NINFER_K8V4_PARALLEL(8);
-#undef NINFER_K8V4_PARALLEL
-            }
+            if (plan.query_tile == 9) return run_tile.template operator()<9>();
+            if (plan.query_tile == 10) return run_tile.template operator()<10>();
+        }
+        switch (plan.query_tile) {
+        case 5: return run_tile.template operator()<5>();
+        case 6: return run_tile.template operator()<6>();
+        case 7: return run_tile.template operator()<7>();
+        case 8: return run_tile.template operator()<8>();
         }
         throw std::logic_error("K8V4 parallel plan exceeds its query tiles");
     };
@@ -240,45 +226,30 @@ void launch_k8v4_ragged_short(const CausalShortLaunch& launch) {
         } else if (p.width <= 8) {
             invoke.template operator()<8, true>(CausalCachedInput{});
         } else {
+            const auto run_tile = [&]<int Tokens>() {
+                invoke.template operator()<Tokens, true>(CausalCachedInput{});
+            };
             if constexpr (G::GroupSize <= 6) {
-                switch (plan.query_tile) {
-                case 5:
-                    invoke.template operator()<5, true>(CausalCachedInput{});
-                    break;
-                case 6:
-                    invoke.template operator()<6, true>(CausalCachedInput{});
-                    break;
-                case 7:
-                    invoke.template operator()<7, true>(CausalCachedInput{});
-                    break;
-                case 8:
-                    invoke.template operator()<8, true>(CausalCachedInput{});
-                    break;
-                case 9:
-                    invoke.template operator()<9, true>(CausalCachedInput{});
-                    break;
-                case 10:
-                    invoke.template operator()<10, true>(CausalCachedInput{});
-                    break;
-                default:
-                    throw std::logic_error("ragged parallel grouped attention: invalid query tile");
+                if (plan.query_tile == 9) {
+                    run_tile.template operator()<9>();
+                } else if (plan.query_tile == 10) {
+                    run_tile.template operator()<10>();
+                } else {
+                    switch (plan.query_tile) {
+                    case 5: run_tile.template operator()<5>(); break;
+                    case 6: run_tile.template operator()<6>(); break;
+                    case 7: run_tile.template operator()<7>(); break;
+                    case 8: run_tile.template operator()<8>(); break;
+                    default: throw std::logic_error("ragged parallel grouped attention: invalid query tile");
+                    }
                 }
             } else {
                 switch (plan.query_tile) {
-                case 5:
-                    invoke.template operator()<5, true>(CausalCachedInput{});
-                    break;
-                case 6:
-                    invoke.template operator()<6, true>(CausalCachedInput{});
-                    break;
-                case 7:
-                    invoke.template operator()<7, true>(CausalCachedInput{});
-                    break;
-                case 8:
-                    invoke.template operator()<8, true>(CausalCachedInput{});
-                    break;
-                default:
-                    throw std::logic_error("ragged parallel grouped attention: invalid query tile");
+                case 5: run_tile.template operator()<5>(); break;
+                case 6: run_tile.template operator()<6>(); break;
+                case 7: run_tile.template operator()<7>(); break;
+                case 8: run_tile.template operator()<8>(); break;
+                default: throw std::logic_error("ragged parallel grouped attention: invalid query tile");
                 }
             }
         }

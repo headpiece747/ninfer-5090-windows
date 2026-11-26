@@ -172,10 +172,9 @@ UnitDemand SessionImpl::next_unit(const SequenceState& state, const RequestContr
     case ExecutionUnitKind::Prefill: {
         if (request.lifecycle != Lifecycle::Prefilling || !request.prefill)
             throw std::logic_error("prefill demand requires a prefill cursor");
-        const auto cursor = request.prefill->cursor;
         const auto prompt = request.prefill->prompt_tokens;
-        const auto limit  = tokens ? cursor + std::min(tokens, prompt - cursor) : prompt;
-        out.main_frontier = window_end(state, request, cursor, limit, vision::Window{});
+        const auto limit  = tokens ? f + std::min(tokens, prompt - f) : prompt;
+        out.main_frontier = window_end(state, request, f, limit, vision::Window{});
         break;
     }
     case ExecutionUnitKind::Replay:
@@ -251,7 +250,7 @@ ResourceReservation SessionImpl::reserve_units(std::span<const ExecutionUnit> un
             const auto& permit = *request.permit;
             if (permit.kind != unit.kind || permit.tokens != unit.tokens)
                 throw std::logic_error("an existing execution permit cannot change its operation");
-            if (unit.kind == ExecutionUnitKind::Prefill || unit.kind == ExecutionUnitKind::Replay) {
+            if (unit.kind == ExecutionUnitKind::Replay) {
                 // A permit retains capacity through its frontier. A checkpoint or an execution
                 // window may shorten the next prefix, but cannot enlarge that retained grant.
                 need.demand.main_frontier =

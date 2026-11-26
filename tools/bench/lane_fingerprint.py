@@ -261,10 +261,12 @@ def main() -> int:
             # record was the outlier -- and a drift against it was reported as a regression that did
             # not exist. Compare engines before concluding.
             if name == TABLE_CELL:
+                for key in ("kv_tokens", "runtime_gib", "free_gib"):
+                    if key in record:
+                        recorded.setdefault("capacity", {})[key] = record[key]
                 published = float(profile.get("tok") or 0.0)
                 table_acc = float(str(profile.get("acc", "0")).rstrip("%"))
                 if published:
-                    run_level.append((tok, published))
                     # Per lane, not only per run: the record accumulates one write per lane, so a
                     # payload-level field would describe only the last one. This is the measurement's
                     # own provenance - what the table said when this figure was taken - and it is why
@@ -301,11 +303,16 @@ def main() -> int:
         recorded["gpu_state"]["after"] = gpu_state()
         lanes[launcher] = recorded
 
-    # The run's own level, before any per-lane drift is read. A grouped run measures lanes in
-    # sequence, and the 2026-10-13 refresh showed what that costs: all eight read below the table,
-    # with a step between lanes 4 and 5 (-2 to -10%, then -11 to -16%). That is a condition of the
-    # run, not a per-lane result, and a drift check against a past number cannot see it -- so it is
-    # computed here, recorded with the figures it qualifies, and printed above the drift list.
+    # Compute top-level run_level across every lane recorded in payload["lanes"], not only the
+    # current CLI selection, so a partial `--file` run cannot overwrite an 8-lane run_level down
+    # to `lanes: 1`.
+    published_by_file = {p["file"]: float(p.get("tok") or 0.0) for p in PROFILES if p.get("file")}
+    run_level = []
+    for fname, entry in lanes.items():
+        published = published_by_file.get(fname)
+        cell = (entry.get("cells") or {}).get(TABLE_CELL)
+        if published and isinstance(cell, dict) and cell.get("decode_avg") is not None:
+            run_level.append((float(cell["decode_avg"]), published))
     if run_level:
         ratios = sorted(tok / published for tok, published in run_level)
         median_ratio = ratios[len(ratios) // 2]

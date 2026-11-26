@@ -58,11 +58,13 @@ void require_weight(const Weight& w, const ContextKVMaterializeProfile& p, const
         // packed query_key_value payload: code and scale planes keep the registered arrangement
         // but no longer sit at canonical single-payload offsets.
         if (w.layout != QuantLayout::BlockScaleK16M128x4 || w.scale_dtype != DType::FP8_E4M3FN ||
-            w.group != 16 || w.group_size != 16 ||
+            w.group != 16 || w.group_size != 16 || !w.payload ||
             w.payload_bytes < elements / 2 + elements / 16 + sizeof(float) ||
-            !common::operand::aligned(w.scales, 16) || w.scales < w.qdata ||
+            !common::operand::aligned(w.scales, 16) ||
             !std::isfinite(w.weight_scale) || w.weight_scale <= 0.0F)
             throw std::invalid_argument(std::string(kOp) + ": invalid NVFP4 " + name);
+        common::operand::disjoint(common::operand::range(w.qdata, elements / 2, kOp),
+                                  common::operand::range(w.scales, elements / 16, kOp), kOp);
     } else if (w.layout != QuantLayout::RowSplit || w.scale_dtype != DType::FP16 || w.group != 32 ||
                w.group_size != 32 || w.payload_bytes < elements + elements / 16 ||
                !common::operand::aligned(w.scales, 4))
@@ -129,7 +131,8 @@ void validate_cache(const CyclicKVCacheLayerView& cache, std::int32_t batch,
         cache.v.records.byte_offsets.ne[0] != batch || cache.k.field.layers != 1 ||
         cache.v.field.layers != 1 ||
         cache.v.records.byte_offsets.data != cache.k.records.byte_offsets.data ||
-        cache.v.records.storage.data != cache.k.records.storage.data) {
+        cache.v.records.storage.data != cache.k.records.storage.data ||
+        cache.v.records.storage.bytes != cache.k.records.storage.bytes) {
         throw std::invalid_argument("context_kv_materialize: inconsistent state records");
     }
 }

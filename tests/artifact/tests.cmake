@@ -14,7 +14,7 @@ ninfer_add_test(ninfer_artifact_materialization_test
   LIBRARIES ninfer_artifact)
 
 # The injected-failure cases need GNU --wrap, which MSVC does not provide. The test source reports
-# that as SKIP rather than passing silently; see materialization_cuda_errors.cpp.
+# that as SKIP rather than passing silently; see materialization_io.cpp.
 if(NOT MSVC)
 ninfer_test_interpose(ninfer_artifact_materialization_test
   cudaMalloc cudaMallocHost cudaFree cudaFreeHost cudaEventCreateWithFlags cudaEventRecord

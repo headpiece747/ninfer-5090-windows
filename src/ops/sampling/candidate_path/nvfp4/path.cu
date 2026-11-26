@@ -9,8 +9,7 @@
 #include "ops/common/cuda/memory.cuh"
 #include "ops/common/cuda/pipeline.cuh"
 #include "ops/common/cuda/reduce.cuh"
-#include "ops/reduction/online_softmax.cuh"
-#include "ops/sampling/kernels/random.cuh"
+#include "ops/sampling/candidate_path/draw.cuh"
 #include "ops/common/quant/nvfp4.cuh"
 #include <cuda_bf16.h>
 #include <stdexcept>
@@ -80,44 +79,6 @@ __device__ __forceinline__ float decode_rank(const std::uint8_t* codes,
     const float2 pair = decode_nvfp4_e2m1x2(codes[token * kCodeBytesPerRow + (rank >> 1)]);
     const float code  = (rank & 1) != 0 ? pair.y : pair.x;
     return code * decode_e4m3(scales[codebook_scale_offset(token, rank >> 4)]);
-}
-
-// The probabilities written here are the same FP32 values consumed by the draw.
-__device__ int draw_rank(float edge, float temperature, unsigned long long seed, int position,
-                         float* q, float* confidence) {
-    const int lane      = threadIdx.x & 31;
-    const float maximum = warp_max(edge);
-    if (temperature <= 0.0F) {
-        if (confidence) {
-            const float weight = isfinite(edge) ? __expf(edge - maximum) : 0.0f;
-            const float mass   = warp_sum(weight);
-            if (lane == 0) *confidence = 1.0f / mass;
-        }
-        const unsigned winners =
-            __ballot_sync(kFullWarpMask, lane < kCandidates && edge == maximum);
-        const int selected = winners == 0 ? 0 : __ffs(winners) - 1;
-        if (lane < kCandidates) q[lane] = lane == selected ? 1.0F : 0.0F;
-        return selected;
-    }
-    const float weight =
-        lane < kCandidates ? __expf(scaled_score_difference(edge, maximum, temperature)) : 0.0f;
-    const float mass = warp_sum(weight);
-    if (confidence && lane == 0) *confidence = 1.0f / mass;
-    const float probability = weight / mass;
-    if (lane < kCandidates) q[lane] = probability;
-    float uniform =
-        lane == 0 ? sampling_uniform(seed, position, kSamplePurposeDFlash2Proposal, 0U) : 0.0F;
-    uniform          = __shfl_sync(kFullWarpMask, uniform, 0);
-    float cumulative = probability;
-#pragma unroll
-    for (int offset = 1; offset < kCandidates; offset *= 2) {
-        const float previous = __shfl_up_sync(kFullWarpMask, cumulative, offset);
-        if (lane >= offset) cumulative += previous;
-    }
-    const unsigned hits =
-        __ballot_sync(kFullWarpMask, lane < kCandidates && probability > 0 && uniform < cumulative);
-    const unsigned positive = __ballot_sync(kFullWarpMask, lane < kCandidates && probability > 0);
-    return hits ? __ffs(hits) - 1 : 31 - __clz(positive);
 }
 
 __device__ void score_row(const DeviceArgs& a, std::int64_t column, SelectorShared& shared) {
@@ -192,9 +153,9 @@ __global__ __launch_bounds__(512, 1) void selector_walk_nvfp4_kernel(DeviceArgs 
         score_row(a, column, shared);
         if (warp == 0) {
             const float edge   = lane < kCandidates ? shared.edge[lane] : -CUDART_INF_F;
-            const int selected = draw_rank(edge, shared.temperature, shared.seed,
-                                           shared.base_position + step, a.q + column * kCandidates,
-                                           a.confidence ? a.confidence + column : nullptr);
+            const int selected = draw_rank<kCandidates>(
+                edge, shared.temperature, shared.seed, shared.base_position + step,
+                a.q + column * kCandidates, a.confidence ? a.confidence + column : nullptr);
             if (lane == 0) {
                 shared.predecessor = a.ids[column * kCandidates + selected];
                 a.drafts[column]   = shared.predecessor;
@@ -235,9 +196,9 @@ __global__ __launch_bounds__(32) void selector_lattice_walk_nvfp4_kernel(DeviceA
             lane < kCandidates
                 ? edges[(column * kCandidates + predecessor_rank) * kCandidates + lane]
                 : -CUDART_INF_F;
-        int selected =
-            draw_rank(edge, temperature, seed, position + step, a.q + column * kCandidates,
-                      a.confidence ? a.confidence + column : nullptr);
+        int selected = draw_rank<kCandidates>(edge, temperature, seed, position + step,
+                                              a.q + column * kCandidates,
+                                              a.confidence ? a.confidence + column : nullptr);
         predecessor_rank = selected;
         if (lane == 0) a.drafts[column] = a.ids[column * kCandidates + selected];
     }
@@ -281,19 +242,14 @@ void launch_candidate_path_nvfp4(SelectorRoute route, const Tensor& candidate_id
     CUDA_CHECK(cudaGetLastError());
 }
 
-void execute_candidate_path_nvfp4(const Tensor& candidate_ids, const Tensor& unary_scores,
-                                  const Tensor& projected_hidden, const Tensor& anchors,
-                                  const Weight& predecessor_codebook,
+void execute_candidate_path_nvfp4(SelectorRoute route, const Tensor& candidate_ids,
+                                  const Tensor& unary_scores, const Tensor& projected_hidden,
+                                  const Tensor& anchors, const Weight& predecessor_codebook,
                                   const Weight& successor_codebook, const Tensor& base_positions,
                                   const SamplingConfig* configs, Tensor& drafts, Tensor& proposal_q,
                                   const Tensor& confidence, const Tensor& live_rows,
                                   const SelectorWorkspace& workspace, cudaStream_t stream) {
-    // The route and its edges buffer are the caller's: execute_candidate_path allocates once
-    // so the capacity query covers the whole call.
-    const auto route =
-        select_candidate_path(CandidateSelectorInput::Candidates, candidate_ids.ne[1],
-                              candidate_ids.ne[2])
-            .route;
+    // Route selection and workspace allocation happen once in execute_candidate_path.
     launch_candidate_path_nvfp4(route, candidate_ids, unary_scores, projected_hidden, anchors,
                                 predecessor_codebook, successor_codebook, base_positions, configs,
                                 drafts, proposal_q, confidence, live_rows, workspace, stream);

@@ -37,8 +37,8 @@ candidate_selector_path_workspace_capacity_bytes(CandidateSelectorInput input,
  *                   * successor_codebook[r,candidate_ids[c,i,b]].
  *
  * The oracle evaluates that formula in FP64 from the represented (decoded) codebook values; the
- * NVFP4 production route decodes each gathered row element with its exact stored scale in FP32
- * before the products.
+ * NVFP4 production route decodes each predecessor element in FP32 and stages each gathered
+ * successor row decoded to BF16 (`__float2bfloat16_rn`) before accumulating in FP32.
  *
  * A row with configs[b].temperature<=0 selects the lowest candidate rank attaining max(edge) and
  * writes its exact one-hot distribution. A positive-temperature row writes the FP32 softmax of

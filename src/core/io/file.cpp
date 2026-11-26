@@ -31,10 +31,15 @@ namespace {
 
 #ifdef _WIN32
 
-[[noreturn]] void fail(const std::filesystem::path& path, const char* operation,
-                       int error = 0) {
-    throw std::system_error(error ? error : (int)::GetLastError(), std::generic_category(),
+[[noreturn]] void fail_win32(const std::filesystem::path& path, const char* operation,
+                             DWORD error = ::GetLastError()) {
+    throw std::system_error(static_cast<int>(error), std::system_category(),
                             path.string() + ": " + operation);
+}
+
+[[noreturn]] void fail_errno(const std::filesystem::path& path, const char* operation,
+                             int error = errno) {
+    throw std::system_error(error, std::generic_category(), path.string() + ": " + operation);
 }
 
 long long position(std::uint64_t value) {
@@ -70,28 +75,30 @@ ReadOnlyFile::ReadOnlyFile(const std::filesystem::path& path, ReadMode mode) : p
         HANDLE handle = ::CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ,
                                       nullptr, OPEN_EXISTING,
                                       FILE_FLAG_NO_BUFFERING | FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
-        if (handle == INVALID_HANDLE_VALUE) fail(path, "open");
+        if (handle == INVALID_HANDLE_VALUE) fail_win32(path, "open");
         // Wrap the Win32 handle in the CRT descriptor used by the rest of this class.
         // The underlying handle stays unbuffered: _read/_lseeki64 keep the no-cache
         // behaviour when called through the CRT descriptor.
         fd = _open_osfhandle(reinterpret_cast<intptr_t>(handle), _O_RDONLY | _O_BINARY);
         if (fd < 0) {
+            const int open_errno = errno ? errno : EIO;
             ::CloseHandle(handle);
-            fail(path, "open");
+            fail_errno(path, "open", open_errno);
         }
     } else {
-        if (_wsopen_s(&fd, path.c_str(), _O_RDONLY | _O_BINARY | _O_SEQUENTIAL, _SH_DENYNO, 0) != 0)
-            fail(path, "open");
-        if (fd < 0) fail(path, "open");
+        const errno_t open_err =
+            _wsopen_s(&fd, path.c_str(), _O_RDONLY | _O_BINARY | _O_SEQUENTIAL, _SH_DENYNO, 0);
+        if (open_err != 0) fail_errno(path, "open", open_err);
+        if (fd < 0) fail_errno(path, "open", EBADF);
     }
     view_.descriptor = fd;
     view_.mode = mode;
     try {
         struct _stat64 status {};
-        if (_fstat64(fd, &status) != 0) fail(path, "fstat");
+        if (_fstat64(fd, &status) != 0) fail_errno(path, "fstat");
         // st_mode on Windows via MSVC includes _S_IFREG.
         if (status.st_size < 0 || !(status.st_mode & _S_IFREG))
-            fail(path, "expected regular file", EINVAL);
+            fail_errno(path, "expected regular file", EINVAL);
         view_.bytes = static_cast<std::uint64_t>(status.st_size);
         if (mode == ReadMode::Direct) {
             view_.memory_alignment = 4096;
@@ -127,9 +134,9 @@ void ReadOnlyFile::read_exact(std::uint64_t offset, std::span<std::byte> destina
     if (view_.mode != ReadMode::Buffered || view_.descriptor < 0)
         throw std::invalid_argument("read_exact requires a buffered file");
     if (offset > view_.bytes || destination.size() > view_.bytes - offset)
-        fail(path_, "read exceeds file length", ENODATA);
+        fail_errno(path_, "read exceeds file length", ENODATA);
     const HANDLE handle = reinterpret_cast<HANDLE>(_get_osfhandle(view_.descriptor));
-    if (handle == INVALID_HANDLE_VALUE) fail(path_, "read", EBADF);
+    if (handle == INVALID_HANDLE_VALUE) fail_errno(path_, "read", EBADF);
     while (!destination.empty()) {
         (void)position(offset);
         const DWORD count = static_cast<DWORD>(
@@ -140,10 +147,10 @@ void ReadOnlyFile::read_exact(std::uint64_t offset, std::span<std::byte> destina
         DWORD n       = 0;
         if (!::ReadFile(handle, destination.data(), count, &n, &ov)) {
             const DWORD err = ::GetLastError();
-            if (err == ERROR_HANDLE_EOF) fail(path_, "unexpected EOF", ENODATA);
-            fail(path_, "read", static_cast<int>(err));
+            if (err == ERROR_HANDLE_EOF) fail_errno(path_, "unexpected EOF", ENODATA);
+            fail_win32(path_, "read", err);
         }
-        if (n == 0) fail(path_, "unexpected EOF", ENODATA);
+        if (n == 0) fail_errno(path_, "unexpected EOF", ENODATA);
         offset += static_cast<std::uint64_t>(n);
         destination = destination.subspan(static_cast<std::size_t>(n));
     }
@@ -167,7 +174,7 @@ std::size_t ReadOnlyFile::read_direct(std::uint64_t offset,
     validate_direct_read(view_, offset, destination);
     if (destination.empty()) return 0;
     const HANDLE handle = reinterpret_cast<HANDLE>(_get_osfhandle(view_.descriptor));
-    if (handle == INVALID_HANDLE_VALUE) fail(path_, "direct read", EBADF);
+    if (handle == INVALID_HANDLE_VALUE) fail_errno(path_, "direct read", EBADF);
     OVERLAPPED ov{};
     ov.Offset     = static_cast<DWORD>(offset & 0xFFFFFFFFULL);
     ov.OffsetHigh = static_cast<DWORD>(offset >> 32);
@@ -175,7 +182,7 @@ std::size_t ReadOnlyFile::read_direct(std::uint64_t offset,
     if (!::ReadFile(handle, destination.data(), static_cast<DWORD>(destination.size()), &n, &ov)) {
         const DWORD err = ::GetLastError();
         if (err == ERROR_HANDLE_EOF) return 0;
-        fail(path_, "direct read", static_cast<int>(err));
+        fail_win32(path_, "direct read", err);
     }
     return static_cast<std::size_t>(n);
 }

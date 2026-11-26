@@ -28,9 +28,11 @@ Notes
 from __future__ import annotations
 
 import argparse
+import ctypes
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -328,6 +330,41 @@ def wait_free(limit: int = 2000, timeout: int = 120) -> bool:
     return False
 
 
+def wait_host_memory(min_mib: int = 10240, timeout: int = 90) -> bool:
+    """Wait on Windows until min(avail phys, avail pagefile) >= min_mib."""
+    if sys.platform != "win32":
+        return True
+
+    class _MemoryStatusEx(ctypes.Structure):
+        _fields_ = [
+            ("dwLength", ctypes.c_ulong),
+            ("dwMemoryLoad", ctypes.c_ulong),
+            ("ullTotalPhys", ctypes.c_ulonglong),
+            ("ullAvailPhys", ctypes.c_ulonglong),
+            ("ullTotalPageFile", ctypes.c_ulonglong),
+            ("ullAvailPageFile", ctypes.c_ulonglong),
+            ("ullTotalVirtual", ctypes.c_ulonglong),
+            ("ullAvailVirtual", ctypes.c_ulonglong),
+            ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
+        ]
+
+    kernel32 = getattr(ctypes, "windll", None)
+    if kernel32 is None:
+        return True
+    status = _MemoryStatusEx()
+    status.dwLength = ctypes.sizeof(_MemoryStatusEx)
+    end = time.time() + timeout
+    while True:
+        if not kernel32.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+            return True
+        avail_mib = min(status.ullAvailPhys, status.ullAvailPageFile) // (1024 * 1024)
+        if avail_mib >= min_mib:
+            return True
+        if time.time() >= end:
+            return False
+        time.sleep(1)
+
+
 def start(profile: dict | None, args: list[str], log: Path):
     log.parent.mkdir(parents=True, exist_ok=True)
     fh = log.open("w", encoding="utf-8", errors="replace")
@@ -456,37 +493,44 @@ def measure_decode(runs: int = 3, jsonl: Path | None = None, greedy: bool = Fals
 
 # ------------------------------------------------------------------- log parsing
 
-def _to_gib(part: str) -> float:
-    """'runtime 9.49 GiB' or 'free 584.7 MiB' -> GiB. The engine mixes units."""
-    fields = part.split()
-    try:
-        value = float(fields[1])
-        unit = fields[2] if len(fields) > 2 else "GiB"
-        return round(value if unit.startswith("Gi") else value / 1024.0, 3)
-    except Exception:  # noqa: BLE001
-        return 0.0
+def _to_gib(part: str) -> float | None:
+    """'runtime 9.49 GiB', 'startup free 584.7 MiB', or 'startup free 0 B' -> GiB."""
+    match = re.search(r"([0-9]+(?:\.[0-9]+)?)\s*(GiB|MiB|KiB|B)\b", part)
+    if match is None:
+        return None
+    value = float(match.group(1))
+    unit = match.group(2)
+    divisor = {"GiB": 1.0, "MiB": 1024.0, "KiB": 1024.0 * 1024.0, "B": float(1024 ** 3)}[unit]
+    return round(value / divisor, 3)
 
 
 def parse_capacity(text: str) -> dict:
+    """Extract KV capacity, runtime reservation, free VRAM, and page counts from Serve logs.
+
+    Upstream split `context | KV ~... tokens` and `rank 0 | ... | runtime ... | startup free ...`
+    across separate lines (matching verify_launchers_v3.py). Keep supporting the legacy single
+    `capacity |` line too.
+    """
     out: dict = {}
     for line in text.splitlines():
-        if "capacity |" not in line:
-            continue
-        try:
-            seg = line.split("capacity |", 1)[1]
-            kv = seg.split("KV", 1)[1].split("tokens", 1)[0].strip()
-            out["kv_tokens"] = int(kv.replace(",", ""))
-            for part in seg.split("|"):
+        kv_match = re.search(r"KV ~?([\d,]+)\s+tokens", line)
+        if kv_match is not None and "kv_tokens" not in out:
+            out["kv_tokens"] = int(kv_match.group(1).replace(",", ""))
+        if "|" in line and ("rank 0 |" in line or "capacity |" in line or "context |" in line):
+            for part in line.split("|"):
                 part = part.strip()
                 if part.startswith("runtime"):
-                    out["runtime_gib"] = _to_gib(part)
-                elif part.startswith("free"):
-                    out["free_gib"] = _to_gib(part)
+                    val = _to_gib(part)
+                    if val is not None:
+                        out["runtime_gib"] = val
+                elif "free" in part and any(u in part for u in ("GiB", "MiB", "KiB", " B")):
+                    val = _to_gib(part)
+                    if val is not None:
+                        out["free_gib"] = val
                 elif part.startswith("pages"):
-                    out["pages"] = part.split()[1]
-        except Exception:  # noqa: BLE001
-            pass
-        break
+                    fields = part.split()
+                    if len(fields) > 1:
+                        out["pages"] = fields[1]
     return out
 
 
@@ -651,6 +695,7 @@ def run_profile(art: str = "", spec: str = "", draft: int = 0, vision: bool = Fa
     jsonl.unlink(missing_ok=True)  # the server appends; a stale file would average runs
     kill_servers()
     freed = wait_free()
+    wait_host_memory()
     kv_before = gpu_used_mib()
 
     global CURRENT_MODEL_ID
@@ -669,13 +714,25 @@ def run_profile(art: str = "", spec: str = "", draft: int = 0, vision: bool = Fa
     for attempt in range(5):
         proc, fh = start(profile, args, log)
         ready = wait_ready(PORT, proc)
-        time.sleep(3)  # let the capacity/stats lines flush
+        if ready:
+            time.sleep(3)  # let the capacity/stats lines flush
         text = log.read_text(encoding="utf-8", errors="replace") if log.exists() else ""
         if ready or "cudaMallocHost: out of memory" not in text or attempt == 4:
             break
-        stop_engine(proc, fh)
+        if proc is not None and proc.poll() is not None:
+            if fh is not None:
+                fh.close()
+                fh = None
+        else:
+            stop_engine(proc, fh)
+            fh = None
+        proc = None
+        attempt_log = OUT / f"sweep_{tag}.attempt{attempt}.txt"
+        if log.exists():
+            attempt_log.write_text(text, encoding="utf-8")
         time.sleep(5 * (attempt + 1))
         freed = wait_free()
+        wait_host_memory()
         kv_before = gpu_used_mib()
 
     record: dict = {
@@ -694,6 +751,10 @@ def run_profile(art: str = "", spec: str = "", draft: int = 0, vision: bool = Fa
     if profile is not None:
         record["device_state_slots"] = slots or str(profile["device_state_slots"])
     record.update(parse_capacity(text))
+    if ready:
+        missing_cap = [k for k in ("kv_tokens", "runtime_gib", "free_gib") if k not in record]
+        if missing_cap:
+            record["capacity_error"] = f"missing {', '.join(missing_cap)}"
     record["spec_lines"] = parse_spec(text)
 
     if ready and measure:
@@ -710,7 +771,11 @@ def run_profile(art: str = "", spec: str = "", draft: int = 0, vision: bool = Fa
     elif not ready:
         record["refusal"] = refusal_reason(text)
 
-    stop_engine(proc, fh)
+    if proc is not None and proc.poll() is not None:
+        if fh is not None:
+            fh.close()
+    else:
+        stop_engine(proc, fh)
     time.sleep(2)
 
     with RECORDS.open("a", encoding="utf-8") as f:

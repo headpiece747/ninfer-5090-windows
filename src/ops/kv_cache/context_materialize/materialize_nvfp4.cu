@@ -9,6 +9,7 @@
 #include "ops/common/cuda/memory.cuh"
 #include "ops/common/cuda/pipeline.cuh"
 #include "ops/common/cuda/mma.cuh"
+#include "ops/common/host/launch.h"
 #include "ops/kv_cache/context_materialize/epilogue.cuh"
 #include "ops/common/quant/nvfp4.cuh"
 #include <cuda_bf16.h>
@@ -293,11 +294,9 @@ void launch_mma(const Tensor& x, const Tensor& positions, const Tensor& counts,
                 const int* token_to_seq, DeviceLayers layers,
                 ContextKVMaterializeExecutionEnvelope envelope, const Tensor& scratch,
                 cudaStream_t stream) {
-    constexpr int bytes = sizeof(MaterializeNvfp4Storage<Rows, Columns, BlockK>);
-    if constexpr (bytes > 48 * 1024)
-        CUDA_CHECK(cudaFuncSetAttribute(
-            context_kv_mma_nvfp4_kernel<Rows, Columns, BlockK, ColumnWarps>,
-            cudaFuncAttributeMaxDynamicSharedMemorySize, bytes));
+    constexpr int bytes   = sizeof(MaterializeNvfp4Storage<Rows, Columns, BlockK>);
+    constexpr auto kernel = context_kv_mma_nvfp4_kernel<Rows, Columns, BlockK, ColumnWarps>;
+    (void)common::prepare_shared<bytes, kernel, true>();
     context_kv_mma_nvfp4_kernel<Rows, Columns, BlockK, ColumnWarps>
         <<<dim3(kRows / Rows, (envelope.max_count * x.ne[2] + Columns - 1) / Columns,
                 2 * kContextKVMaterializeLayers),

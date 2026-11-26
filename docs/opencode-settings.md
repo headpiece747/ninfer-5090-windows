@@ -486,9 +486,7 @@ the footprint:
 - **Route is the real decision.** The DFlash2 lanes decode several times faster than their MTP
   counterparts and are the reason that route exists; the MTP lanes accept a higher fraction of
   drafted tokens but decode far slower. If you are waiting on a turn, you want DFlash2.
-- **VRAM differs, and the DFlash2 lanes cost the most.** Two of them sit at 10.6 GiB runtime and
-  leave under 3 GiB free on a 32 GB card, against 8.07 GiB for the lightest. That matters when you
-  want something else resident — another model, a browser, a build.
+- **VRAM differs across lanes, and auto-sizing leaves little spare headroom beyond `--memory-headroom`.** Under `--context-capacity auto --memory-headroom 1024MiB` on engine `4f99d4cf49a5`, runtime reservations sit at 11.6–12.9 GiB across the eight lanes and leave 0–461 MiB of startup free VRAM on a 32 GB card (`306,764–424,673` KV tokens). Check your GPU budget when you want another heavy workload resident.
 - **Depth is measured per lane, not a convention.** QUASAR's and Swift's DFlash2 lanes are at depth
   7 and the NVFP4 and NVIDIA ones at 9, on the maximin rule recorded in `tools/release/profiles.py`.
   Do not read one lane's depth as applying to another.

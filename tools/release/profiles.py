@@ -73,7 +73,7 @@ and that window could not replace anything. Treat the decode column as this wind
 re-measure before quoting it as the engine's current speed.
 Re-folded 2026-11-03 on engine `f3bc4e01ca39` after the rebuild and upstream merge: lane fingerprint
 figures folded onto this engine's record.
-Re-folded 2026-11-11 on engine `b4ea73c5e91e` after merging upstream/dev (`1fdb37160`), restoring alignas(128) TMA descriptor bundles via TmaKernelParam, and setting `--memory-headroom 1024MiB` in `INVARIANT_FLAGS` to prevent Windows WDDM Shared System Memory eviction. Re-folded again on engine `3959d3d68b6e` after integrating upstream/dev through `d9ad9dea4`. `MEASURED_ENGINE` records the engine these
+Re-folded 2026-11-11 on engine `b4ea73c5e91e` after merging upstream/dev (`1fdb37160`), restoring alignas(128) TMA descriptor bundles via TmaKernelParam, and setting `--memory-headroom 1024MiB` in `INVARIANT_FLAGS` to prevent Windows WDDM Shared System Memory eviction. Re-folded on engine `3959d3d68b6e` after integrating upstream/dev through `d9ad9dea4`, and re-folded 2026-11-26 on engine `4f99d4cf49a5` after integrating upstream/dev (`40dec5ff3`) and resolving post-merge audit fixes (warmed 8-lane fingerprint: 24/24 cells, median -12.2% vs previous table, range -33.3% to -3.8%; an interleaved A/B on `start_ninfer_v3_dflash2_vision.bat` measured `--spec-length-policy fixed` 32.39% vs `adaptive` 31.98%, ruling out the `adaptive` default as the cause of the -8.8pp acceptance shift from `3959d3d68b6e`). `MEASURED_ENGINE` records the engine these
 values came from, so `check_lane_figures.py` fails when the table and the tree disagree on that as well as
 on the fingerprint's own identity. Treat the decode column as this window's reading, as above.
 After the 2026-10-30 fold every value below is backed by `tools/release/lane_figures.json` (the
@@ -145,14 +145,14 @@ NVIDIA = "qwen3_8_27b_nvfp4nvidia.v3.ninfer"
 # the fingerprint's own engine certifies the record and not the published numbers: without this, a green gate
 # stands over a table measured on a binary the tree no longer builds. `fold_lane_figures.py --apply` rewrites it
 # from the record it folds.
-MEASURED_ENGINE = "7b602dafadbf11e323aa5cef65d1625155e0bc773db541739020a9a029953d32"
+MEASURED_ENGINE = "4f99d4cf49a5c5b57675a4ccfe9378cb6c5ccdfd991079639d1cf5a157814c4b"
 
 
 PROFILES: list[dict[str, Any]] = [
     dict(file="start_quasar_v3_dflash2_vision.bat", port=8086, art=QUASAR, device_state_slots=1,
          label="QUASAR QAT + DFlash2 + Vision", model_id="qwen3.8-27b-quasar-v3-dflash2-vision",
          spec="dflash2", draft=7, vision=True, lm_head=True, ctx=262144, kv_dtype="k8v4",
-         tok=353.1, acc="55.7%", runtime="8.83 GiB", free="4.09 GiB",
+         tok=235.6, acc="55.4%", runtime="12.0 GiB", free="212 MiB",
          note="Fastest QUASAR lane at full context, at one state slot. Re-measured 2026-09-30 "
               "across all eight lanes. The 2026-09-24 figures this replaces (310.3/52.5%, runtime "
               "10.3 GiB) were taken before the workspace grew and no longer describe this lane; at "
@@ -198,7 +198,7 @@ PROFILES: list[dict[str, Any]] = [
     dict(file="start_quasar_v3_mtp4_vision.bat", port=8087, art=QUASAR, device_state_slots=1,
          label="QUASAR QAT + MTP4 + Vision", model_id="qwen3.8-27b-quasar-v3-mtp4-vision",
          spec="mtp", draft=4, vision=True, lm_head=True, ctx=262144, kv_dtype="fp8",
-         tok=215.1, acc="66.7%", runtime="8.07 GiB", free="5.17 GiB",
+         tok=190.5, acc="67.6%", runtime="12.9 GiB", free="0 MiB",
          note="KV format moved k8v4 -> fp8 on 2026-10-13, decided on the served-length code cell (fp8 136.2 against k8v4 132.7, +2.6% against a 0.7% spread, six interleaved rounds), with no disclosed cost outside the spread and a 3.1% gain on long Chinese. Depth 5 shipped here from 2026-09-28 records that no longer reproduce, and re-swept "
               "2026-09-30 over depths 1-5 on five domains at three interleaved rounds each, this "
               "depth changes to 4. d5 wins two domains and loses three, badly: code 183.0 against "
@@ -217,7 +217,7 @@ PROFILES: list[dict[str, Any]] = [
     dict(file="start_ninfer_v3_dflash2_vision.bat", port=8088, art=NVFP4FULLNOEX, device_state_slots=1,
          label="NVFP4-full + DFlash2 + Vision", model_id="qwen3.8-27b-nvfp4-v3-dflash2-vision",
          spec="dflash2", draft=9, vision=True, lm_head=True, ctx=262144, kv_dtype="fp8",
-         tok=275.2, acc="32.6%", runtime="10.6 GiB", free="2.85 GiB",
+         tok=234.2, acc="37.1%", runtime="12.0 GiB", free="275 MiB",
          note="This lane is REFUSED at startup on the BF16-exception image and was, until "
               "2026-09-30. The refusal's own arithmetic: at 262,144 with Vision it needs 11.63 GiB "
               "of reservation plus 1 GiB of automatic headroom against 12.33 GiB available after "
@@ -235,7 +235,7 @@ PROFILES: list[dict[str, Any]] = [
     dict(file="start_ninfer_v3_mtp4_vision.bat", port=8089, art=NVFP4FULL, device_state_slots=1,
          label="NVFP4-full + MTP4 + Vision", model_id="qwen3.8-27b-nvfp4-v3-mtp4-vision",
          spec="mtp", draft=4, vision=True, lm_head=True, ctx=262144, kv_dtype="fp8",
-         tok=204.1, acc="55.8%", runtime="8.07 GiB", free="4.45 GiB",
+         tok=181.8, acc="53.1%", runtime="12.0 GiB", free="92 MiB",
          note="KV format moved k8v4 -> fp8 on 2026-10-13, decided on the served-length code cell (fp8 149.5 against k8v4 139.1, +7.0% against a 0.8% spread, three interleaved rounds); the disclosed cost is 6.0% of long Chinese and the short code cell is flat. MTP lane on the second artifact, and the one lane where the BF16 exception "
               "projections earn their keep: encoding them to NVFP4 to fit the DFlash2 lane's "
               "context costs that lane acceptance points and throughput, measured interleaved "
@@ -262,7 +262,7 @@ PROFILES: list[dict[str, Any]] = [
     dict(file="start_swift_v3_dflash2_vision.bat", port=8090, art=SWIFT15, device_state_slots=1,
          label="Swift 1.5 + DFlash2 + Vision", model_id="qwen3.8-27b-swift15-v3-dflash2-vision",
          spec="dflash2", draft=7, vision=True, lm_head=True, ctx=262144, kv_dtype="fp8",
-         tok=383.7, acc="62.2%", runtime="8.83 GiB", free="4.20 GiB",
+         tok=308.7, acc="62.9%", runtime="11.6 GiB", free="439 MiB",
          note="KV format moved k8v4 -> fp8 on 2026-10-13, decided on the served-length code cell (fp8 222.0 against k8v4 205.7, +7.3% against a 0.9% spread, three interleaved rounds); the disclosed costs are 11.0% of the short code cell - the inversion the rule warns about - and 7.6% of long Chinese. Swift 1.5 replaces Swift 1.0 on both Swift lanes; these figures are measured "
               "2026-09-30 with `profile` mode through this launcher's own flags. Width 7 was measured "
               "against every window 1-15 on the code domain and re-measured on four others: 13 is "
@@ -300,9 +300,9 @@ PROFILES: list[dict[str, Any]] = [
     dict(file="start_swift_v3_mtp4_vision.bat", port=8091, art=SWIFT15, device_state_slots=1,
          label="Swift 1.5 + MTP4 + Vision", model_id="qwen3.8-27b-swift15-v3-mtp4-vision",
          spec="mtp", draft=5, vision=True, lm_head=True, ctx=262144, kv_dtype="k8v4",
-         tok=242.9, acc="60.5%", runtime="8.07 GiB", free="5.16 GiB",
+         tok=196.7, acc="65.1%", runtime="12.9 GiB", free="0 MiB",
          note="Depth 4 re-measured 2026-09-30 against depths 1-5 on four domains. MTP is hard-capped "
-              "at 5 by kMaximumMtpDraftTokens, so the window of 10 proposed on 2026-09-30 "
+              "at 5 (`include/ninfer/types.h:66`, `src/product/speculative_options.h:60`), so the window of 10 proposed on 2026-09-30 "
               "cannot be run on this tree at all. Depth 5 is faster on code and slower on prose, "
               "dialogue and repetition, so depth 4 stands. This lane is unaffected by the draft "
               "encoding above, which the measurement confirms: the Q8 and NVFP4 builds read 215.7 "
@@ -323,7 +323,7 @@ PROFILES: list[dict[str, Any]] = [
     dict(file="start_nvidia_v3_dflash2_vision.bat", port=8092, art=NVIDIA, device_state_slots=1,
          label="NVIDIA ModelOpt + DFlash2 + Vision", model_id="qwen3.8-27b-nvidia-v3-dflash2-vision",
          spec="dflash2", draft=9, vision=True, lm_head=True, ctx=262144, kv_dtype="fp8",
-         tok=391.6, acc="54.6%", runtime="10.6 GiB", free="2.91 GiB",
+         tok=344.0, acc="53.3%", runtime="11.6 GiB", free="461 MiB",
          note="NVIDIA's ModelOpt quantization of the base model, built by this port: its NVFP4 MLP "
               "imported on all 64 layers and its FP8 attention re-encoded from the BF16 base. Same "
               "full-corpus perplexity as the official stock at 20% smaller, with no FP8 tensor where "
@@ -348,7 +348,7 @@ PROFILES: list[dict[str, Any]] = [
     dict(file="start_nvidia_v3_mtp4_vision.bat", port=8093, art=NVIDIA, device_state_slots=1,
          label="NVIDIA ModelOpt + MTP4 + Vision", model_id="qwen3.8-27b-nvidia-v3-mtp4-vision",
          spec="mtp", draft=4, vision=True, lm_head=True, ctx=262144, kv_dtype="k8v4",
-         tok=194.0, acc="57.2%", runtime="9.96 GiB", free="3.45 GiB",
+         tok=186.7, acc="56.8%", runtime="12.9 GiB", free="160 MiB",
          note="KV format moved fp8 -> k8v4 on 2026-10-13, decided on the served-length code cell (k8v4 145.7 against fp8 136.3, +6.5% against a 2.4% spread, six interleaved rounds); the disclosed costs are 11.0% of the short code cell and 6.6% of long Chinese, and the code cell's acceptance reads 47.7% where the previous fp8 measurement read 52.2%. Depth 4 measured fastest of 2-5 here, and the largest correction in the table: d5 read "
               "228.3 on the 2026-09-17 records, which the warmup transient accounts for almost "
               "entirely, and measures 167.8 with it excluded. Depth 4 against depth 5 is 223.4 "
@@ -399,8 +399,8 @@ INVARIANT_FLAGS: list[tuple[str, str | None]] = [
     # only ~80 MiB CUDA free, pushing VidMm into PCIe Shared System Memory eviction: measured
     # 2026-11-11 across all eight lanes with ninfer_bench.exe, 512MiB stalls every lane to
     # 31.7-86.3 tok/s, 768MiB still stalls three of four MTP4 lanes (31.2-51.5 tok/s), and 1024MiB
-    # recovers full GDDR7 bandwidth across all eight (168.7-398.6 tok/s) while keeping
-    # 316,237-424,673 KV tokens (>= 262,144). C++ kDefaultMemoryHeadroomBytes stays 512 MiB.
+    # recovers full GDDR7 bandwidth across all eight (181.8-344.0 tok/s on 2026-11-26) while keeping
+    # 306,764-424,673 KV tokens (>= 262,144). C++ kDefaultMemoryHeadroomBytes stays 512 MiB.
     ("--memory-headroom", "1024MiB"),
     # kv-dtype used to sit here and is a per-profile flag now (varying_flags, rendered from each
     # row's kv_dtype). It moved on 2026-10-09, after the A/B the previous comment here described: a

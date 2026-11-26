@@ -1,6 +1,6 @@
 {
   "against": "upstream/dev",
-  "recorded": "2026-11-25",
+  "recorded": "2026-11-26",
   "note": "Every upstream-owned path the port diverges from, and why. Filed by review. check_port_delta.py --check fails when a path is added here without a commit recording it, and equally when an entry no longer diverges -- a stale entry is worse than none, because it hides the next real change under an expected one.",
   "paths": {
     ".codex/hooks.json": {
@@ -343,7 +343,7 @@
       "status": "M",
       "disposition": "unknown",
       "review": "product",
-      "reason": "a contract correction from the c-review Detect pass: both bench/README.md and this header stated the selector codebooks as [256,248320], while the Op requires n == 248320 and k == 256 (src/ops/sampling/candidate_path/entry.cpp:23) and the loader declares {vocab_size, selector_rank} (src/models/qwen3_5/load/dflash2.cpp:31-34), and this header's own next sentence says candidate rank is the fastest axis -- so [256,248320] transposes what the kernels index (row = token, fastest axis = rank; src/ops/sampling/candidate_path/nvfp4/path.cu:66,186). The shape is the artifact's, so the prose is what was wrong. A caller following the old text is refused by require_codebook rather than reading out of bounds."
+      "reason": "Port extensions + contract fix: (1) registers Weight-based NVFP4 codebook overloads, optional confidence output overloads, and inline BF16 Tensor wrapper overloads for candidate_selector_path; (2) documents NVFP4 predecessor FP32 decode vs BF16 (__float2bfloat16_rn) gathered successor row staging; (3) corrects selector codebook shape docs to {vocab_size, selector_rank} ([248320, 256] matching require_codebook and loader, rather than transposed [256, 248320])."
     },
     "include/ninfer/ops/kv_cache_append.h": {
       "status": "M",
@@ -549,6 +549,18 @@
       "review": "Windows portability, not independently reviewed; evidence is the build in both trees, the QSA test suite, and the gate chain",
       "reason": "Windows necessity: adds <string> for std::to_string, which libstdc++ provides transitively through another header and MSVC does not (C2039). Same class as the <span> include the previous merge added to generation_service.h."
     },
+    "src/core/decode_graph.cpp": {
+      "status": "M",
+      "disposition": "unknown",
+      "review": "windows",
+      "reason": "Port test observability hook: invokes registered optional LaunchObserver callback on DecodeGraphExecutable::launch() so Windows dynamic_speculation tests verify graph replay without Linux LD_PRELOAD interposition (goldfish [models-1-2])."
+    },
+    "src/core/decode_graph.h": {
+      "status": "M",
+      "disposition": "unknown",
+      "review": "windows",
+      "reason": "Declares DecodeGraphExecutable::LaunchObserver callback registration for Windows launch-count testing without LD_PRELOAD (goldfish [models-1-2])."
+    },
     "src/core/device_memory.cpp": {
       "status": "M",
       "disposition": "windows",
@@ -723,11 +735,23 @@
       "review": "windows",
       "reason": "Widens words * row.positions to std::size_t to avoid 32-bit signed multiplication overflow on MSVC."
     },
+    "src/models/qwen3_5/session/pause.cpp": {
+      "status": "M",
+      "disposition": "unknown",
+      "review": "product",
+      "reason": "Port fix: when pausing an Active sequence mid-Replay (Lifecycle::Replaying), restores both control.lifecycle = control.resume_lifecycle and state.continuation.metadata.execution_frontier = saved->frontier before saving ResumeState (goldfish [models-1-1], covered in tests/models/qwen3_5/test_native_transactions.cpp)."
+    },
     "src/models/qwen3_5/session/request.cpp": {
       "status": "M",
       "disposition": "unknown",
       "review": "product",
-      "reason": "Port fix for upstream 2b375f7d6 regression in SessionImpl::next_unit (Prefill case): uses request.prefill->cursor instead of execution_frontier so resuming a request paused mid-replay preserves recovery coverage (fixes ninfer_qwen3_5_native_transactions_test)."
+      "reason": "Port maintenance: keeps explicit request.prefill->cursor vs execution_frontier separation matching upstream 40dec5ff3 while fixing mid-Replay double-pause frontier restoration in pause.cpp (goldfish [models-1-1], [models-1-4])."
+    },
+    "src/models/qwen3_5/session/scoring.cpp": {
+      "status": "M",
+      "disposition": "unknown",
+      "review": "product",
+      "reason": "Passes explicit finite prefill chunk_tokens to next_unit instead of 0 after restoring Replay/Prefill separation in request.cpp (goldfish [models-1-3])."
     },
     "src/models/qwen3_5/state/decoder_state.cpp": {
       "status": "M",
@@ -1585,7 +1609,7 @@
       "status": "M",
       "disposition": "windows",
       "review": "a native-Windows port fix, not independently reviewed; evidence is the build in build-test and the affected tests. Upstream's code is Linux/GCC-shaped here and does not compile or link under MSVC 14.51 as written. The injected-failure cases are therefore not exercised on this platform.",
-      "reason": "Guards the __real_/__wrap_ definitions and the injected-failure cases with _MSC_VER, reporting SKIP rather than passing silently. The wrappers need GNU ld --wrap, which MSVC does not provide, and an import-address patch cannot substitute because this build resolves cudart statically. This is the arrangement tests/artifact/materialization_cuda_errors.cpp already uses for the same class of case."
+      "reason": "Guards the __real_/__wrap_ definitions and the injected-failure cases with _MSC_VER, reporting SKIP rather than passing silently. The wrappers need GNU ld --wrap, which MSVC does not provide, and an import-address patch cannot substitute because this build resolves cudart statically. This is the arrangement tests/artifact/materialization_io.cpp already uses for the same class of case."
     },
     "tests/io/test_read_queue.cpp": {
       "status": "M",
@@ -1673,7 +1697,7 @@
     },
     "tests/models/qwen3_5/test_native_transactions.cpp": {
       "status": "M",
-      "disposition": "unknown",
+      "disposition": "product",
       "review": "windows",
       "reason": "Widens stride * mask.positions to std::size_t before vector::resize on MSVC."
     },
@@ -1892,6 +1916,12 @@
       "disposition": "unknown",
       "review": "windows",
       "reason": "Widens k * batch and width * batch to std::size_t for host/device buffer sizing on MSVC."
+    },
+    "tests/ops/softmax_attention/causal/cases.cpp": {
+      "status": "M",
+      "disposition": "unknown",
+      "review": "product",
+      "reason": "Adds DFlash2 boundary width cases single_9, single_10, and mixed_dflash2_9_10 covering k8v4 switches 5..8 in causal storage tests (goldfish [zoom-1-6])."
     },
     "tests/ops/softmax_attention/causal/runner.cpp": {
       "status": "M",

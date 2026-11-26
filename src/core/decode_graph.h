@@ -138,6 +138,9 @@ public:
     [[nodiscard]] bool ready() const noexcept;
     void reset() noexcept;
 
+    using LaunchObserver = void (*)(void*) noexcept;
+    static LaunchObserver set_launch_observer(LaunchObserver observer) noexcept;
+
 private:
     friend class DecodeGraphSection;
     cudaGraphExec_t exec_ = nullptr;

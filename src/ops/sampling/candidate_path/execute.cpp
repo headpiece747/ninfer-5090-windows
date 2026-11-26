@@ -83,10 +83,10 @@ void execute_candidate_path(CandidateSelectorInput input, const Tensor& candidat
             "candidate_selector_path workspace");
     }
     if (predecessor_codebook.qtype == QType::NVFP4) {
-        execute_candidate_path_nvfp4(candidate_ids, unary_scores, projected_hidden, anchors,
-                                     predecessor_codebook, successor_codebook, base_positions,
-                                     configs, drafts, proposal_q, confidence, live_rows, scratch,
-                                     stream);
+        execute_candidate_path_nvfp4(plan.route, candidate_ids, unary_scores, projected_hidden,
+                                     anchors, predecessor_codebook, successor_codebook,
+                                     base_positions, configs, drafts, proposal_q, confidence,
+                                     live_rows, scratch, stream);
         return;
     }
     launch_candidate_path(plan, input, candidate_ids, unary_scores, keys, projected_hidden, anchors,

@@ -1,10 +1,8 @@
 #include "ops/sampling/candidate_path/launch.h"
 #include "core/device.h"
 #include "ops/common/cuda/pipeline.cuh"
+#include "ops/sampling/candidate_path/draw.cuh"
 #include <math_constants.h>
-#include "ops/common/cuda/reduce.cuh"
-#include "ops/reduction/online_softmax.cuh"
-#include "ops/sampling/kernels/random.cuh"
 #include <cuda_bf16.h>
 #include <stdexcept>
 
@@ -82,44 +80,6 @@ __device__ void merge_current(const DeviceArgs& a, std::int64_t column, Selector
     }
 }
 
-// The probabilities written here are the same FP32 values consumed by the draw.
-__device__ int draw_rank(float edge, float temperature, unsigned long long seed, int position,
-                         float* q, float* confidence) {
-    const int lane      = threadIdx.x & 31;
-    const float maximum = warp_max(edge);
-    if (temperature <= 0.0F) {
-        if (confidence) {
-            const float weight = isfinite(edge) ? __expf(edge - maximum) : 0.0f;
-            const float mass   = warp_sum(weight);
-            if (lane == 0) *confidence = 1.0f / mass;
-        }
-        const unsigned winners =
-            __ballot_sync(kFullWarpMask, lane < kCandidates && edge == maximum);
-        const int selected = winners == 0 ? 0 : __ffs(winners) - 1;
-        if (lane < kCandidates) q[lane] = lane == selected ? 1.0F : 0.0F;
-        return selected;
-    }
-    const float weight =
-        lane < kCandidates ? __expf(scaled_score_difference(edge, maximum, temperature)) : 0.0f;
-    const float mass = warp_sum(weight);
-    if (confidence && lane == 0) *confidence = 1.0f / mass;
-    const float probability = weight / mass;
-    if (lane < kCandidates) q[lane] = probability;
-    float uniform =
-        lane == 0 ? sampling_uniform(seed, position, kSamplePurposeDFlash2Proposal, 0U) : 0.0F;
-    uniform          = __shfl_sync(kFullWarpMask, uniform, 0);
-    float cumulative = probability;
-#pragma unroll
-    for (int offset = 1; offset < kCandidates; offset *= 2) {
-        const float previous = __shfl_up_sync(kFullWarpMask, cumulative, offset);
-        if (lane >= offset) cumulative += previous;
-    }
-    const unsigned hits =
-        __ballot_sync(kFullWarpMask, lane < kCandidates && probability > 0 && uniform < cumulative);
-    const unsigned positive = __ballot_sync(kFullWarpMask, lane < kCandidates && probability > 0);
-    return hits ? __ffs(hits) - 1 : 31 - __clz(positive);
-}
-
 template <bool Gathered, int Warps, bool WaitForPredecessor = true>
 __device__ void score_row(const DeviceArgs& a, std::int64_t column, SelectorShared& shared,
                           const int* ids, const float* unary) {
@@ -176,9 +136,9 @@ __device__ void walk_path(const DeviceArgs& a, SelectorShared& shared, const int
         score_row<Gathered, Warps>(a, column, shared, ids, unary);
         if (warp == 0) {
             const float edge   = lane < kCandidates ? shared.edge[lane] : -CUDART_INF_F;
-            const int selected = draw_rank(edge, shared.temperature, shared.seed,
-                                           shared.base_position + step, a.q + column * kCandidates,
-                                           a.confidence ? a.confidence + column : nullptr);
+            const int selected = draw_rank<kCandidates>(
+                edge, shared.temperature, shared.seed, shared.base_position + step,
+                a.q + column * kCandidates, a.confidence ? a.confidence + column : nullptr);
             if (lane == 0) {
                 shared.predecessor = ids[selected];
                 a.drafts[column]   = shared.predecessor;
@@ -267,9 +227,9 @@ __launch_bounds__(32) void selector_lattice_walk_kernel(const __grid_constant__ 
                             kCandidates +
                         lane]
                 : -CUDART_INF_F;
-        int selected =
-            draw_rank(edge, temperature, seed, position + step, a.q + column * kCandidates,
-                      a.confidence ? a.confidence + column : nullptr);
+        int selected = draw_rank<kCandidates>(edge, temperature, seed, position + step,
+                                              a.q + column * kCandidates,
+                                              a.confidence ? a.confidence + column : nullptr);
         predecessor_rank = selected;
         if (lane == 0) a.drafts[column] = a.ids[column * kCandidates + selected];
     }
