@@ -26,9 +26,10 @@ round-to-nearest-even from the published table, E4M3FN from its own encoding.
 Grouped-integer sites (Q4/Q5/Q6/Q8) were added to this pass on 2026-10-01 and **were not covered by it
 before**, which left every quantized vision-tower payload and every NVFP4-draft payload unverified
 against its source. They are the format this tree assigns to the vision tower
-(``official_recipes.py`` ``_optional``) and to the draft projections (``_nvfp4_draft``). Their bound is
-derived from the encoder rather than tabulated -- see ``grouped_bound`` -- and is ``0.5 / qmax`` of the
-tensor maximum, against NVFP4's ``1/6 + 1/16 = 0.2292``.
+(``official_recipes.py`` ``_optional``) and to the draft projections (``_nvfp4_draft``). Legacy
+absmax sites are bounded by ``grouped_bound`` (``0.5 / qmax`` of tensor max), while current
+``grouped_mse`` sites are checked with ``grouped_rms_bound`` (``0.5 / qmax * (1 + 2**-10)``) and
+``grouped_max_bound`` (``sqrt(group_size) * grouped_rms_bound``).
 
 **The weight divisor and every input divisor.** Each must be a positive finite FP32 word. The divisor
 words are compared against the source's stored ``input_scale`` where the site is an imported NVFP4 one,
@@ -52,6 +53,7 @@ is how the time was divided during development.
 from __future__ import annotations
 
 import argparse
+import math
 import struct
 import sys
 from dataclasses import dataclass, field
@@ -89,19 +91,30 @@ BLOCK_ELEMENTS = 8 << 20  # 8 Mi elements = 32 MiB per float32 block
 
 
 def grouped_bound(spec: QuantFormat) -> float:
-    """Worst-case max-relative error of grouped absmax, against the tensor's own maximum.
+    """Worst-case max-relative error of legacy grouped absmax, against the tensor's own maximum.
 
-    Derived from the encoder rather than tabulated. ``groupwise.quantize_matrix`` chooses
-    ``codes = clamp(round(x / scale), qmin, qmax)`` with ``scale = binary16(group_absmax / qmax)``,
-    so a reconstructed value is off by at most half a step, ``0.5 * scale``. Since
-    ``group_absmax <= tensor_absmax`` that is at most ``0.5 / qmax`` of the tensor maximum, and the
-    binary16 scale carries its own ``2**-11`` relative rounding on top.
-
-    Divided by the tensor maximum rather than the group maximum because that is what the comparison
-    measures, which makes this bound conservative: a tensor whose largest group is much smaller than
-    its maximum will measure well under it.
+    Derived from the legacy absmax encoder: choosing ``scale = binary16(group_absmax / qmax)``
+    kept every reconstructed value within half a step ``0.5 * scale <= (0.5 / qmax) * tensor_absmax``
+    plus ``2**-11`` binary16 rounding. Current recipes use ``grouped_mse``, which may clip a group
+    outlier to lower total squared error and is checked with ``grouped_rms_bound`` and
+    ``grouped_max_bound``.
     """
     return 0.5 / spec.qmax * (1.0 + 2.0**-11)
+
+
+def grouped_rms_bound(spec: QuantFormat) -> float:
+    """Worst-case group/slice RMS relative error bound for exact 1D discrete FP16 ``grouped_mse``.
+
+    Because ``grouped_mse`` minimizes discrete SSE across all nonzero finite signed binary16 scales,
+    its SSE on every group cannot exceed the FP16-ceil absmax scale's SSE, bounding RMS error per
+    group by ``0.5 / qmax * (1 + 2**-10)`` of tensor max.
+    """
+    return 0.5 / spec.qmax * (1.0 + 2.0**-10)
+
+
+def grouped_max_bound(spec: QuantFormat) -> float:
+    """Worst-case single-element max-relative error bound implied by ``grouped_rms_bound``."""
+    return math.sqrt(spec.group_size) * grouped_rms_bound(spec)
 
 
 
@@ -389,6 +402,7 @@ def check_values(
     report: Report,
     tolerance: float,
     methods: dict[str, str],
+    site_stores: dict[str, str] | None = None,
 ) -> None:
     """Decode each NVFP4 and grouped-integer payload and compare it against the source it was made from.
 
@@ -400,7 +414,8 @@ def check_values(
     two families are counted separately, so a run says how many payloads it proved bit-identical and
     how many it bounded against the format's arithmetic, rather than reporting one total that mixes
     a copy check with a lossy one. The bound is per format: NVFP4 takes ``--tolerance``, and a grouped
-    format takes ``grouped_bound`` of its own spec.
+    format takes ``grouped_rms_bound`` / ``grouped_max_bound`` for ``grouped_mse`` or
+    ``grouped_bound`` for legacy absmax.
 
     This is the check the fork's ``verify_*`` entry points describe and this tree lacked. It is
     deliberately the expensive one -- decoding all 26.1 billion elements of the nvidia lane takes
@@ -471,21 +486,17 @@ def check_values(
         # Grouped-integer parents are an order of magnitude smaller than the NVFP4 ones, but the
         # release is unconditional rather than per-branch so a future format cannot reintroduce the
         # retention that exhausted this machine once.
+        spec: QuantFormat | None = None
         try:
             if obj.format in QUANT_FORMATS:
-                # Grouped absmax, not NVFP4. Reuses the storage codec, which the module docstring
-                # otherwise declines to do, and that is deliberate here: the oracle for this site is
-                # the BF16 source matrix, compared against a bound derived from the format's own
-                # arithmetic. A decoder that mis-read the plane order, the nibble order or the sign
-                # would produce values uncorrelated with the source and measure O(1) error, not the
-                # 0.07 this bound allows, so the source comparison is what validates the decode --
-                # not the codec's agreement with itself.
-                spec = get_format(obj.format)
-                if not isinstance(spec, QuantFormat):
+                # Grouped integer format (grouped_mse in current recipes, grouped_absmax in older
+                # artifacts). Reuses the storage codec deliberately against the BF16 source matrix.
+                spec_raw = get_format(obj.format)
+                if not isinstance(spec_raw, QuantFormat):
                     raise ValueError(
                         f"{obj.format} is in QUANT_FORMATS but is not a QuantFormat"
                     )
-                bound = grouped_bound(spec)
+                spec = spec_raw
                 # float32, not the codec's bfloat16 default. The default rounds the reconstruction to
                 # bfloat16, which adds up to 2**-9 relative error of its own -- larger than Q8's entire
                 # half-step budget of 0.0039 -- and that error belongs to the decode, not to the
@@ -498,7 +509,6 @@ def check_values(
                     dtype=torch.float32,
                 )
             else:
-                bound = tolerance
                 codes, scales, divisor = decode_nvfp4_words(
                     artifact.read_object(object_id), obj.shape
                 )
@@ -511,23 +521,40 @@ def check_values(
         try:
             for name, start, rows, columns in entries:
                 got = parent[start : start + rows, :columns]
+                method = methods.get(name, "unknown")
+                if spec is not None:
+                    site_bound = (
+                        grouped_max_bound(spec)
+                        if method == "grouped_mse"
+                        else grouped_bound(spec)
+                    )
+                    site_rms_bound = (
+                        grouped_rms_bound(spec) if method == "grouped_mse" else None
+                    )
+                else:
+                    site_bound = tolerance
+                    site_rms_bound = None
                 _compare_site(
                     name,
                     got,
                     model,
                     stores,
                     report,
-                    bound,
+                    site_bound,
                     obj.shape[1],
-                    methods.get(name, "unknown"),
+                    method,
                     obj.format,
+                    rms_bound=site_rms_bound,
+                    preferred_store=site_stores.get(name) if site_stores else None,
                 )
         finally:
             # Released before the next parent is read, not at the end of the loop.
             del parent
 
 
-def _load_sources(args: argparse.Namespace) -> tuple[Any, Any, dict[str, str]]:
+def _load_sources(
+    args: argparse.Namespace,
+) -> tuple[Any, Any, dict[str, str], dict[str, str]]:
     """Build the model and open the sources, through the same path the converter uses.
 
     Reusing tools.convert.qwen3_5.build_model and the recipe's own ``model.source`` is the point: the
@@ -588,13 +615,33 @@ def _load_sources(args: argparse.Namespace) -> tuple[Any, Any, dict[str, str]]:
         # recipe rather than inferred from the format, because the two are not distinguishable from
         # the artifact alone. Device cpu: it resolves the job graph, and the decode is host-side.
         methods: dict[str, str] = {}
+        site_stores: dict[str, str] = {}
+        store_prefixes = sorted(
+            ((store_name, f"{store.path}:") for store_name, store in sources.items()),
+            key=lambda item: len(item[1]),
+            reverse=True,
+        )
         for job in recipe.prepare(device="cpu").weights:
             for parameter in job.parameters:
                 methods[parameter] = job.method_name
+        for param_name, selections in recipe.selections.items():
+            if len(selections) == 1:
+                label = selections[0].source.label
+                for store_name, prefix in store_prefixes:
+                    if prefix in label:
+                        site_stores[param_name] = store_name
+                        break
+        for alias, target in recipe.aliases.items():
+            while target in recipe.aliases:
+                target = recipe.aliases[target]
+            if target in methods:
+                methods[alias] = methods[target]
+            if target in site_stores:
+                site_stores[alias] = site_stores[target]
         # The model and its sources must outlive this function, so the stack is kept alive on the
         # returned handle rather than closing the file handles here.
         stack.pop_all()
-    return model, sources, methods
+    return model, sources, methods, site_stores
 
 
 def _compare_site(
@@ -607,6 +654,9 @@ def _compare_site(
     columns: int,
     method: str,
     fmt: str = "unknown",
+    *,
+    rms_bound: float | None = None,
+    preferred_store: str | None = None,
 ) -> None:
     """Compare one decoded slice against the right reference for how the recipe produced it.
 
@@ -628,11 +678,23 @@ def _compare_site(
     imported = method == "import_encoded"
     # The store order encodes the intent: an encoded source first for an import, the floating-point
     # source first for a local encode. Trying the other is a fallback, not the plan.
-    attempts = (
-        (("quantized", "nvfp4"), ("base", None), ("dflash2", None))
+    fallback: tuple[tuple[str, str | None], ...] = (
+        (("quantized", "nvfp4"), ("base", "nvfp4"), ("base", None), ("dflash2", None))
         if imported
-        else (("base", None), ("dflash2", None), ("quantized", "nvfp4"))
+        else (
+            ("base", None),
+            ("swift_bf16", None),
+            ("bf16", None),
+            ("dflash2", None),
+            ("quantized", "nvfp4"),
+        )
     )
+    preferred: tuple[tuple[str, str | None], ...] = (
+        ((preferred_store, "nvfp4" if imported else None),)
+        if preferred_store
+        else ()
+    )
+    attempts = preferred + tuple(item for item in fallback if item not in preferred)
     expected = None
     reason = ""
     used = ""
@@ -668,7 +730,8 @@ def _compare_site(
         report.check(f"values {name}", bool(torch.equal(got, want)), "source is all zero")
         report.count("values")
         return
-    error_ratio = float((got - want).abs().max()) / scale
+    diff = got - want
+    error_ratio = float(diff.abs().max()) / scale
     report.observe(fmt, error_ratio)
     if imported:
         report.check(
@@ -677,6 +740,16 @@ def _compare_site(
             f"an imported payload must equal {used} exactly, max relative error {error_ratio:.6f}",
         )
         report.count("imported_words")
+        return
+    if rms_bound is not None:
+        rms_ratio = float(torch.linalg.vector_norm(diff)) / (math.sqrt(diff.numel()) * scale)
+        report.check(
+            f"encoded values {name}",
+            rms_ratio <= rms_bound and error_ratio <= tolerance,
+            f"rms relative error {rms_ratio:.4f} (limit {rms_bound:.4f}) or "
+            f"max relative error {error_ratio:.4f} (limit {tolerance:.4f}) against {used}",
+        )
+        report.count("encoded_values")
         return
     report.check(
         f"encoded values {name}",
@@ -807,8 +880,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                     file=sys.stderr,
                 )
                 return 1
-            model, stores, methods = _load_sources(args)
-            check_values(artifact, model, stores, report, args.tolerance, methods)
+            model, stores, methods, site_stores = _load_sources(args)
+            check_values(artifact, model, stores, report, args.tolerance, methods, site_stores)
 
     for key in sorted(report.counts):
         print(f"  {key:<18} {report.counts[key]}")

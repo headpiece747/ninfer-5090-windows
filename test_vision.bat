@@ -20,7 +20,7 @@ echo.
 "%BIN%" "%MODEL%" ^
   --vision ^
   --messages "%ROOT%test_vision_messages.json" ^
-  --max-new 128 ^
+  --max-tokens 128 ^
   %QUASAR_ARGS%
 
 echo.

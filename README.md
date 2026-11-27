@@ -149,8 +149,8 @@ ships, and every profile reaches the full native context. **Three lanes ship `--
 
 | Launcher | Artifact | Spec | Vision | Context | Decode | Acceptance |
 | --- | --- | --- | --- | --- | --- | --- |
-| `start_quasar_v3_dflash2_vision.bat` | QUASAR | DFlash2 (7) | yes | 262,144 | **321 tok/s** | 56.2% |
-| `start_quasar_v3_mtp4_vision.bat` | QUASAR | MTP (4) | yes | 262,144 | 200 tok/s | 55.1% |
+| `start_quasar_v3_dflash2_vision.bat` | QUASAR | DFlash2 (7) | yes | 262,144 | **371 tok/s** | 59.9% |
+| `start_quasar_v3_mtp4_vision.bat` | QUASAR | MTP (4) | yes | 262,144 | 224 tok/s | 56.1% |
 | `start_ninfer_v3_dflash2_vision.bat` | NVFP4-full no-ex | DFlash2 (9) | yes | 262,144 | **240 tok/s** | 32.8% |
 | `start_ninfer_v3_mtp4_vision.bat` | NVFP4-full | MTP (4) | yes | 262,144 | 182 tok/s | 55.2% |
 | `start_swift_v3_dflash2_vision.bat` | Swift15 | DFlash2 (7) | yes | 262,144 | **336 tok/s** | 63.5% |
@@ -181,8 +181,8 @@ rate.
   token against the target argmax for its verify column, and the maintainer notes state that
   speculation "does not impose token or logits equality between different quantization, prefill
   or kernel paths" — the batched verify kernel is not the single-token decode path, so a
-  near-tie can flip and the continuation diverges. Speculation measured roughly 2.1-4.1x faster
-  (168.8-344.9 tok/s across current lanes vs the historical 2026-10-08 non-speculative control of
+  near-tie can flip and the continuation diverges. Speculation measured roughly 2.1-4.4x faster
+  (168.8-371.0 tok/s across current lanes vs the historical 2026-10-08 non-speculative control of
   80.1-84.8 tok/s); the lane table above carries each launcher's own measured decode figure.
 - **Vision is free on every shipped artifact.** The with/without comparison at 262,144 is recorded
   in [ADR-0004](docs/adr/0004-vision-only-and-third-party-artifact.md), so every profile here carries Vision. The retired NVFP4 image did cost 16,384-27,008 tokens of context, which is

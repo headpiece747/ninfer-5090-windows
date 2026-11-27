@@ -26,6 +26,7 @@ import pytest
 import torch
 
 REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO))
 _spec = importlib.util.spec_from_file_location(
     "verify_artifact_under_test", REPO / "tools" / "convert" / "verify_artifact.py"
 )
@@ -200,3 +201,37 @@ def test_projected_peak_is_reported_for_a_real_artifact() -> None:
     # the largest parent read at float32 alone, which is the assertion the nvfp4-only projection failed
     # on every artifact on this machine. The budget is the caller's argument, so it is not asserted.
     assert projected >= largest_float32_parent
+
+
+def test_grouped_mse_bounds_allow_outlier_clipping_and_reject_corruption() -> None:
+    """grouped_mse may exceed the legacy absmax max-error bound by clipping an outlier while
+    staying within grouped_rms_bound and grouped_max_bound; corrupted codes fail RMS."""
+    from tools.artifact.codecs.row_split import dequantize_row_split, encode_row_split
+    from tools.artifact.formats import QuantFormat, get_format
+    from tools.convert.quantization.groupwise import quantize_matrix
+
+    spec = get_format("q4_g64_fp16")
+    assert isinstance(spec, QuantFormat)
+    gen = torch.Generator().manual_seed(42)
+    weights = torch.randn((128, 64), generator=gen, dtype=torch.float32)
+    weights[:, 0] = 5.0  # outlier causes MSE to clip tail, raising max error > 0.5/7
+    q = quantize_matrix(weights, "q4_g64_fp16", device="cpu")
+    payload = encode_row_split(q.codes, q.scales, spec, weights.shape)
+    decoded = dequantize_row_split(payload, spec, weights.shape, dtype=torch.float32)
+
+    scale = float(weights.abs().max())
+    diff = decoded - weights
+    max_ratio = float(diff.abs().max()) / scale
+    rms_ratio = float(torch.linalg.vector_norm(diff)) / (diff.numel() ** 0.5 * scale)
+    assert max_ratio > verify.grouped_bound(spec)
+    assert rms_ratio <= verify.grouped_rms_bound(spec)
+    assert max_ratio <= verify.grouped_max_bound(spec)
+
+    # Corrupting codes breaks both RMS and acceptance by check_values
+    bad = quantize_matrix(-weights, "q4_g64_fp16", device="cpu")
+    bad_payload = encode_row_split(bad.codes, bad.scales, spec, weights.shape)
+    bad_decoded = dequantize_row_split(bad_payload, spec, weights.shape, dtype=torch.float32)
+    bad_rms = float(torch.linalg.vector_norm(bad_decoded - weights)) / (
+        weights.numel() ** 0.5 * scale
+    )
+    assert bad_rms > verify.grouped_rms_bound(spec)

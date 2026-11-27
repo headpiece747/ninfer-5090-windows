@@ -23,6 +23,7 @@ sys.path.insert(0, str(REPO / "tools" / "release"))
 
 from tools.bench.probe_long_context_accuracy import build_prompt, needle  # noqa: E402
 from tools.bench.probe_over_refusal import classify  # noqa: E402
+from tools.bench.realtext_acceptance import parse_serve_log  # noqa: E402
 from tools.bench.report_latency_percentiles import flatten, percentile, phase_series  # noqa: E402
 from check_currency import LIVE_MARKER, PATH_TOKEN, SUPERSEDED  # noqa: E402
 from make_test_report import AREAS, read  # noqa: E402
@@ -141,3 +142,18 @@ def test_test_report_reads_utf16_as_well_as_utf8(tmp_path: Path) -> None:
     utf8 = tmp_path / "ctest8.txt"
     utf8.write_text("  Test   #1: ninfer_public_api_test\n", encoding="utf-8")
     assert "ninfer_public_api_test" in read(utf8)
+
+
+def test_parse_serve_log_ignores_throughput_lines_and_sums_bypasses() -> None:
+    body = "\n".join([
+        "2026-11-26 10:00:01  INFO  throughput | 5.00 s | decode 100.0 tok/s | dflash2 accepted 99/200 (49.5%), bypass 99",
+        "2026-11-26 10:00:05  INFO  req#1 done | decode 320.5 tok/s | dflash2 accepted 1,000/2,000 (50.0%), bypass 1,234",
+        "2026-11-26 10:00:09  INFO  req#2 done | decode 280.0 tok/s | dflash2 bypass 5",
+    ])
+    parsed = parse_serve_log(body)
+    assert parsed["requests"] == 2
+    assert parsed["accepted"] == 1000
+    assert parsed["drafted"] == 2000
+    assert parsed["acceptance"] == pytest.approx(0.5)
+    assert parsed["bypass_steps"] == 1239
+    assert parsed["decode"] == [320.5, 280.0]

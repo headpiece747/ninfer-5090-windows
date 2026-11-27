@@ -72,7 +72,7 @@ OUTPUT_ROOT = ROOT / "profiles" / "perplexity"
 # this number. If it does, the variant touched something it should not have.
 SUPERSEDED = MODELS / "_superseded"
 ARTIFACTS: dict[str, tuple[str, float, Path, bool]] = {
-    "qwen3_8_27b_nvfp4qat.v3.ninfer": ("QUASAR QAT", 4.684860, MODELS, True),
+    "qwen3_8_27b_nvfp4qat.v3.ninfer": ("QUASAR QAT", 4.687083, MODELS, True),
     "qwen3_8_27b_nvfp4full.v3.ninfer": ("NVFP4-full", 4.724219, MODELS, True),
     "qwen3_8_27b_nvfp4full_noex.v3.ninfer": ("NVFP4-full no-exception", 4.727636, MODELS, True),
     "qwen3_8_27b_nvfp4nvidia.v3.ninfer": ("NVIDIA ModelOpt", 4.686759, MODELS, True),
@@ -81,22 +81,34 @@ ARTIFACTS: dict[str, tuple[str, float, Path, bool]] = {
     "qwen3_8_27b_nvfp4.v3.ninfer": ("retired nvfp4", 4.615687, SUPERSEDED, False),
 }
 
-# The recipe each artifact was built by, for the structural verifier's own cross-check. The Swift
+# The recipe and source arguments forwarded to verify_artifact.py (value checks run only when
+# `--values` is passed; `--only all` walks container bounds and divisor finiteness). The Swift
 # recipe needs all three of its sources named, because it reads the divisor from the ModelOpt
 # checkpoint and the weights from the BF16 finetune; passing the finetune as --recipe-base fails with
 # "no activation scale to derive the divisor from", which is a startup-time error message from a
 # verifier and reads like a corrupt artifact.
 SOURCES = {
-    "qwen3_8_27b_nvfp4qat.v3.ninfer": ("qwen3_8_27b_nvfp4_qat", r"C:\AI\models\hf-src\Qwen3.8-27B-NVFP4-QUASAR", {}),
-    "qwen3_8_27b_nvfp4full.v3.ninfer": ("qwen3_8_27b_nvfp4_unsloth", r"C:\AI\models\hf-src\Qwen3.8-27B-NVFP4-unsloth", {}),
+    "qwen3_8_27b_nvfp4qat.v3.ninfer": ("qwen3_8_27b_nvfp4_qat", r"C:\AI\models\hf-src\Qwen3.8-27B-NVFP4-QUASAR",
+                                       {"bf16": r"C:\AI\models\hf-src\Qwen3.8-27B",
+                                        "dflash2": r"C:\AI\models\hf-src\Qwen3.8-27B-DFlash2"}),
+    "qwen3_8_27b_nvfp4full.v3.ninfer": ("qwen3_8_27b_nvfp4_unsloth", r"C:\AI\models\hf-src\Qwen3.8-27B",
+                                        {"quantized": r"C:\AI\models\hf-src\Qwen3.8-27B-NVFP4-unsloth",
+                                         "dflash2": r"C:\AI\models\hf-src\Qwen3.8-27B-DFlash2"}),
+    "qwen3_8_27b_nvfp4full_noex.v3.ninfer": ("qwen3_8_27b_nvfp4_unsloth_noex", r"C:\AI\models\hf-src\Qwen3.8-27B",
+                                             {"quantized": r"C:\AI\models\hf-src\Qwen3.8-27B-NVFP4-unsloth",
+                                              "dflash2": r"C:\AI\models\hf-src\Qwen3.8-27B-DFlash2"}),
     "qwen3_8_27b_nvfp4swift.v3.ninfer": ("qwen3_8_27b_nvfp4_swift", r"C:\AI\models\hf-src\Swift-Qwen3.8-27B-NVFP4",
                                          {"swift_bf16": r"C:\AI\models\hf-src\Swift-Qwen3.8-27b",
                                           "dflash2": r"C:\AI\models\hf-src\Qwen3.8-27B-DFlash2"}),
-    "qwen3_8_27b_nvfp4swift15.v3.ninfer": ("qwen3_8_27b_nvfp4_swift", r"C:\AI\models\hf-src\Swift-1.5-Qwen3.8-27b-NVFP4",
+    "qwen3_8_27b_nvfp4swift15.v3.ninfer": ("qwen3_8_27b_nvfp4_swift15_nvdraft", r"C:\AI\models\hf-src\Swift-1.5-Qwen3.8-27b-NVFP4",
                                            {"swift_bf16": r"C:\AI\models\hf-src\Swift-1.5-Qwen3.8-27b",
                                             "dflash2": r"C:\AI\models\hf-src\Qwen3.8-27B-DFlash2"}),
-    "qwen3_8_27b_nvfp4nvidia.v3.ninfer": ("qwen3_8_27b_nvfp4_nvidia", r"C:\AI\models\hf-src\Qwen3.8-27B-NVFP4-nvidia", {}),
-    "qwen3_8_27b_nvfp4.v3.ninfer": ("qwen3_8_27b_nvfp4", r"C:\AI\models\hf-src\Qwen3.8-27B-NVFP4", {}),
+    "qwen3_8_27b_nvfp4nvidia.v3.ninfer": ("qwen3_8_27b_nvfp4_nvidia", r"C:\AI\models\hf-src\Qwen3.8-27B",
+                                          {"quantized": r"C:\AI\models\hf-src\Qwen3.8-27B-NVFP4-nvidia",
+                                           "dflash2": r"C:\AI\models\hf-src\Qwen3.8-27B-DFlash2"}),
+    "qwen3_8_27b_nvfp4.v3.ninfer": ("qwen3_8_27b_nvfp4", r"C:\AI\models\hf-src\Qwen3.8-27B",
+                                    {"quantized": r"C:\AI\models\hf-src\Qwen3.8-27B-NVFP4",
+                                     "dflash2": r"C:\AI\models\hf-src\Qwen3.8-27B-DFlash2"}),
 }
 
 

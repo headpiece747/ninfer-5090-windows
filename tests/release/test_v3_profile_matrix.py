@@ -50,29 +50,36 @@ def test_parse_capacity_three_line_banner_mib_and_legacy() -> None:
 def test_parse_spec_jsonl_ignores_throughput_and_skips_probe_and_warmup(tmp_path: Path) -> None:
     jsonl = tmp_path / "req.jsonl"
     rows = [
-        {"event": "startup_config"},
-        {"event": "server_start"},
+        {"event": "startup_config", "configuration": {"speculative.length_policy": "adaptive"}},
+        {"event": "server_start", "engine": {"speculative_length_policy": "fixed"}},
         # req#1: 16-token probe now emits speculative stats
         {"event": "request_done", "speculative": {
             "backend": "dflash2", "draft_window": 9, "rounds": 4,
-            "accepted_tokens": 10, "drafted_tokens": 28, "fallback_steps": 1,
+            "proposed_tokens": 36, "drafted_tokens": 28, "accepted_tokens": 10,
+            "committed_draft_tokens": 9, "bypass_steps": 1, "fallback_steps": 1,
+            "attempted_per_position": [4, 4, 3],
             "accepted_per_position": [3, 1, 1],
         }},
         # periodic 2s throughput snapshot must NOT be counted
         {"event": "throughput", "speculative": {
-            "accepted_tokens": 190, "drafted_tokens": 454, "rounds": 52, "fallback_steps": 1,
+            "accepted_tokens": 190, "drafted_tokens": 454, "proposed_tokens": 500,
+            "committed_draft_tokens": 180, "bypass_steps": 9, "rounds": 52, "fallback_steps": 1,
         }},
         # req#2: discarded warmup (high acceptance) must be skipped by skip=2
         {"event": "request_done", "speculative": {
             "backend": "dflash2", "draft_window": 9, "rounds": 69,
-            "accepted_tokens": 330, "drafted_tokens": 613, "fallback_steps": 0,
+            "proposed_tokens": 621, "drafted_tokens": 613, "accepted_tokens": 330,
+            "committed_draft_tokens": 325, "bypass_steps": 4, "fallback_steps": 0,
+            "attempted_per_position": [69, 69, 69],
             "accepted_per_position": [61, 52, 45],
         }},
         # req#3..5: measured runs (298 / 909 each)
         *[
             {"event": "request_done", "speculative": {
                 "backend": "dflash2", "draft_window": 9, "rounds": 101,
-                "accepted_tokens": 298, "drafted_tokens": 909, "fallback_steps": 0,
+                "proposed_tokens": 909, "drafted_tokens": 909, "accepted_tokens": 298,
+                "committed_draft_tokens": 295, "bypass_steps": 2, "fallback_steps": 0,
+                "attempted_per_position": [101, 90, 80],
                 "accepted_per_position": [72, 56, 42],
             }}
             for _ in range(3)
@@ -84,9 +91,14 @@ def test_parse_spec_jsonl_ignores_throughput_and_skips_probe_and_warmup(tmp_path
     assert parsed["spec_rounds"] == 303
     assert parsed["spec_accepted"] == 894
     assert parsed["spec_drafted"] == 2727
+    assert parsed["spec_proposed"] == 2727
+    assert parsed["spec_committed_draft"] == 885
+    assert parsed["spec_bypass_steps"] == 6
     assert parsed["spec_fallback_steps"] == 0
+    assert parsed["spec_length_policy"] == "adaptive"
     assert parsed["accept_rate"] == round(894 / 2727, 4)
     assert parsed["accept_per_position"] == [216, 168, 126]
+    assert parsed["attempt_per_position"] == [303, 270, 240]
 
 
 def test_parse_spec_jsonl_skip_counts_non_speculative_probe(tmp_path: Path) -> None:

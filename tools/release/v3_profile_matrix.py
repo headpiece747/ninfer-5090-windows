@@ -557,8 +557,11 @@ def parse_spec_jsonl(path: Path, skip: int = 0) -> dict:
     if not path.exists():
         return {}
     acc = dra = rnd = fallback = gens = seen = 0
+    proposed = committed_draft = bypass = 0
     backend = window = ""
+    spec_length_policy = ""
     per_position: list[int] = []
+    attempt_per_position: list[int] = []
     for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
         if not line.strip():
             continue
@@ -567,6 +570,21 @@ def parse_spec_jsonl(path: Path, skip: int = 0) -> dict:
         except Exception:  # noqa: BLE001
             continue
         event = rec.get("event")
+        if event == "startup_config":
+            cfg = rec.get("configuration")
+            if isinstance(cfg, dict):
+                val = cfg.get("speculative.length_policy")
+                if isinstance(val, str) and val:
+                    spec_length_policy = val
+            continue
+        if event == "server_start":
+            if not spec_length_policy:
+                eng = rec.get("engine")
+                if isinstance(eng, dict):
+                    val = eng.get("speculative_length_policy")
+                    if isinstance(val, str) and val:
+                        spec_length_policy = val
+            continue
         if event is not None and event != "request_done":
             continue
         seen += 1
@@ -579,6 +597,9 @@ def parse_spec_jsonl(path: Path, skip: int = 0) -> dict:
         dra += sp.get("drafted_tokens", 0)
         rnd += sp.get("rounds", 0)
         fallback += sp.get("fallback_steps", 0)
+        proposed += sp.get("proposed_tokens", 0)
+        committed_draft += sp.get("committed_draft_tokens", 0)
+        bypass += sp.get("bypass_steps", 0)
         backend = sp.get("backend", backend)
         window = sp.get("draft_window", window)
         gens += 1
@@ -591,6 +612,10 @@ def parse_spec_jsonl(path: Path, skip: int = 0) -> dict:
             while len(per_position) <= i:
                 per_position.append(0)
             per_position[i] += int(count)
+        for i, count in enumerate(sp.get("attempted_per_position") or []):
+            while len(attempt_per_position) <= i:
+                attempt_per_position.append(0)
+            attempt_per_position[i] += int(count)
     if not gens:
         return {}
     return {
@@ -599,9 +624,14 @@ def parse_spec_jsonl(path: Path, skip: int = 0) -> dict:
         "spec_rounds": rnd,
         "spec_accepted": acc,
         "spec_drafted": dra,
+        "spec_proposed": proposed,
+        "spec_committed_draft": committed_draft,
+        "spec_bypass_steps": bypass,
         "spec_fallback_steps": fallback,
+        "spec_length_policy": spec_length_policy,
         "accept_rate": round(acc / dra, 4) if dra else 0.0,
         "accept_per_position": per_position,
+        "attempt_per_position": attempt_per_position,
         "gen_records": gens,
     }
 

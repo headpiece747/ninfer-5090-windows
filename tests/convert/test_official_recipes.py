@@ -234,3 +234,100 @@ def test_no_text_projection_is_left_unassigned(bf16_sources) -> None:
         if site.startswith("text/") and parameter.projection
     }
     assert not expected - set(_format_table("qwen3_8_27b", bf16_sources))
+
+
+def test_nvfp4_draft_unshares_context_kv_with_standalone_nvfp4_parents(bf16_sources) -> None:
+    """_nvfp4_draft unshares dflash2 context_key/context_value from qkv into standalone NVFP4 parents.
+
+    query/key/value stay fused into one nvfp4_maxabs parent (required by C++ linear_split), while
+    context_key/context_value pop _optional's alias so each gets its own weight_scale_2 and A16Only
+    policy, avoiding 2.00x-2.60x qkv amax compression.
+    """
+    model = _build_model()
+    model.packing_groups.append(
+        (
+            "dflash2/layers/0/attention/query",
+            "dflash2/layers/0/attention/key",
+            "dflash2/layers/0/attention/value",
+        )
+    )
+    # Include a dflash v1 component inside this test so enabling dflash v1 in _nvfp4_draft
+    # fails immediately (C++ ops::linear_pair rejects NVFP4 on dflash v1).
+    model.components["dflash"] = {"config": {"num_hidden_layers": 1, "hidden_size": HIDDEN}}
+    for role in ("query", "key", "value", "context_key", "context_value"):
+        site = f"dflash/layers/0/attention/{role}"
+
+        def factory_v1(store, fmt=None, _name=site):  # noqa: ANN001
+            return array_source(torch.zeros((HIDDEN, HIDDEN), dtype=torch.bfloat16), _name)
+
+        model.add(
+            Parameter(
+                site,
+                (HIDDEN, HIDDEN),
+                array_source(torch.zeros((HIDDEN, HIDDEN), dtype=torch.bfloat16), site),
+                source_factory=factory_v1,
+                inputs=("input",),
+            )
+        )
+    model.packing_groups.append(
+        (
+            "dflash/layers/0/attention/query",
+            "dflash/layers/0/attention/key",
+            "dflash/layers/0/attention/value",
+        )
+    )
+    recipe = Recipe(model)
+    sources = {
+        "base": bf16_sources["base"],
+        "dflash": bf16_sources["base"],
+        "dflash2": bf16_sources["base"],
+    }
+    official_recipes._optional(model, recipe)
+    official_recipes._nvfp4_draft(recipe, model, sources)
+    prepared = recipe.prepare(device="cpu")
+
+    # Negative guard: dflash v1 stays Q8 and keeps its context K/V alias.
+    assert (
+        prepared.bindings["dflash/layers/0/attention/context_key"]
+        == prepared.bindings["dflash/layers/0/attention/key"]
+    )
+    assert (
+        prepared.bindings["dflash/layers/0/attention/context_value"]
+        == prepared.bindings["dflash/layers/0/attention/value"]
+    )
+    dflash1_key_jobs = [
+        job for job in prepared.weights if "dflash/layers/0/attention/key" in job.parameters
+    ]
+    assert len(dflash1_key_jobs) == 1
+    assert dflash1_key_jobs[0].spec.format == "q8_g32_fp16"
+
+    for ctx_site, qkv_site in (
+        ("dflash2/layers/0/attention/context_key", "dflash2/layers/0/attention/key"),
+        ("dflash2/layers/0/attention/context_value", "dflash2/layers/0/attention/value"),
+    ):
+        assert prepared.bindings[ctx_site] != prepared.bindings[qkv_site]
+        assert "object" in prepared.bindings[ctx_site]
+        assert "parts" not in prepared.bindings[ctx_site]
+        jobs = [job for job in prepared.weights if ctx_site in job.parameters]
+        assert len(jobs) == 1
+        assert jobs[0].parameters == (ctx_site,)
+        assert jobs[0].spec.format == "nvfp4"
+        assert jobs[0].method_name == "nvfp4_maxabs"
+
+    qkv_jobs = [
+        job
+        for job in prepared.weights
+        if "dflash2/layers/0/attention/key" in job.parameters
+    ]
+    assert len(qkv_jobs) == 1
+    assert qkv_jobs[0].parameters == (
+        "dflash2/layers/0/attention/query",
+        "dflash2/layers/0/attention/key",
+        "dflash2/layers/0/attention/value",
+    )
+    assert qkv_jobs[0].spec.format == "nvfp4"
+    assert qkv_jobs[0].method_name == "nvfp4_maxabs"
+
+    uses_by_param = {use["parameter"]: use["activation_policy"] for use in prepared.uses}
+    assert uses_by_param["dflash2/layers/0/attention/context_key"] == "A16Only"
+    assert uses_by_param["dflash2/layers/0/attention/context_value"] == "A16Only"

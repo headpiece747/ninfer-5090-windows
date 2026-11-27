@@ -192,15 +192,24 @@ def qwen3_8_27b_nvfp4(model, recipe, sources):
 
 
 def _nvfp4_draft(recipe, model, sources):
-    """Encode this port's draft projections as NVFP4 instead of upstream's Q8.
+    """Encode this port's DFlash2 draft projections as NVFP4 instead of upstream's Q8.
 
     Measured on this port's own bench, interleaved against the fetched QUASAR artifact in one window:
     Q8 accepts 54.8% and NVFP4 58.0%, while the fetched artifact accepts 45.7% -- its table's 62.5%
     was recorded on 2026-09-17 and does not reproduce today on that same file. The skip list is
     upstream's, which measured better than encoding those sites too (42.2% when the convolution kernel
-    projections were included). No activation divisor is needed: these sites permit A16 and A8, and
-    A4 -- the only policy that would require one -- is not permitted. The text stack is untouched, so
-    a rebuild's MTP digests are identical to the Q8 build's.
+    projections were included). No activation divisor is needed: these sites use A16Only, so no A4
+    activation divisor is required.
+
+    Intentionally limited to ``dflash2`` (C++ ``ops::linear_pair`` for ``dflash`` v1 does not
+    support NVFP4) and intentionally unshares ``context_key``/``context_value`` from ``qkv``: in
+    the DFlash2 checkpoint, ``max(|q|, |k|, |v|) / |v_proj|`` is 2.00x--2.60x across all 5 layers
+    (1.95x for ``k_proj`` on layer 4). Sharing one NVFP4 global scale compresses ``context_value``
+    and ``context_key`` dynamic range; letting ``recipe.assign`` pop ``_optional``'s alias gives
+    each ``[1024, 5120]`` context tensor its own ``weight_scale_2`` (+28.13 MiB, 0 KV capacity cost;
+    balanced 3-way ablation on QUASAR recovered ``long-code`` 27.23% -> 33.33% and greedy real-text
+    36.75% -> 38.04%), while keeping ``(query, key, value)`` fused in ``[6144, 5120]`` as C++
+    ``linear_split`` requires. The text stack is untouched.
     """
     skip = (
         "/moe/router",
@@ -209,11 +218,10 @@ def _nvfp4_draft(recipe, model, sources):
         "/mlp_conv/kernel_projection",
         "/candidate_selector/hidden_projection",
     )
+    if "dflash2" not in model.components:
+        return
     for name, parameter in model.parameters.items():
-        if not parameter.projection:
-            continue
-        component = name.split("/", 1)[0]
-        if component not in ("dflash", "dflash2") or component not in model.components:
+        if not parameter.projection or not name.startswith("dflash2/"):
             continue
         if name.endswith(skip):
             continue
@@ -221,7 +229,7 @@ def _nvfp4_draft(recipe, model, sources):
             name,
             format="nvfp4",
             method=nvfp4_maxabs,
-            source=model.source(name, sources[component]),
+            source=model.source(name, sources["dflash2"]),
             activation_policy="A16Only",
         )
 

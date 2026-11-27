@@ -19,15 +19,15 @@ document explains the mapping and the measurement rationale behind it.
 PPL is fixed-corpus causal perplexity (`ninfer-perplexity --corpus`, full
 corpus, fp8 KV). Lower is better. The `nvfp4qat` line is documented as "the
 recommended line" in `docs/perplexity-baseline.md`; `nvfp4nvidia` is within
-measurement noise of it (4.686759 vs 4.684860). No artifact is best on every
+measurement noise of it (4.686759 vs 4.687083). No artifact is best on every
 domain — see the per-domain breakdown in `docs/perplexity-baseline.md`.
 
 ## The eight lanes
 
 | Launcher | Model line | Lane | Artifact | Draft | KV dtype | Context | Decode tok/s | Draft acceptance |
 |---|---|---|---|---|---|---|---|---|
-| `start_quasar_v3_dflash2_vision.bat` | QUASAR QAT | DFlash2 | nvfp4qat | 7 | k8v4 | 262,144 | 321.1 | 56.2% |
-| `start_quasar_v3_mtp4_vision.bat` | QUASAR QAT | MTP4 | nvfp4qat | 4 | fp8 | 262,144 | 200.2 | 55.1% |
+| `start_quasar_v3_dflash2_vision.bat` | QUASAR QAT | DFlash2 | nvfp4qat | 7 | k8v4 | 262,144 | 371.0 | 59.9% |
+| `start_quasar_v3_mtp4_vision.bat` | QUASAR QAT | MTP4 | nvfp4qat | 4 | fp8 | 262,144 | 224.3 | 56.1% |
 | `start_ninfer_v3_dflash2_vision.bat` | NVFP4-full no-ex | DFlash2 | nvfp4full_noex | 9 | fp8 | 262,144 | 240.4 | 32.8% |
 | `start_ninfer_v3_mtp4_vision.bat` | NVFP4-full | MTP4 | nvfp4full | 4 | fp8 | 262,144 | 181.7 | 55.2% |
 | `start_swift_v3_dflash2_vision.bat` | Swift 1.5 | DFlash2 | nvfp4swift15 | 7 | fp8 | 262,144 | 336.1 | 63.5% |
@@ -35,22 +35,20 @@ domain — see the per-domain breakdown in `docs/perplexity-baseline.md`.
 | `start_nvidia_v3_dflash2_vision.bat` | NVIDIA ModelOpt | DFlash2 | nvfp4nvidia | 9 | fp8 | 262,144 | 344.9 | 53.5% |
 | `start_nvidia_v3_mtp4_vision.bat` | NVIDIA ModelOpt | MTP4 | nvfp4nvidia | 4 | k8v4 | 262,144 | 168.8 | 57.1% |
 
-Decode tok/s and acceptance are from `tools/release/profiles.py`, folded on 2026-11-26 from
-`tools/release/lane_figures.json`; that module's docstring carries the protocol note and the run level. These
+Decode tok/s and acceptance are from `tools/release/profiles.py`, holding the `2026-11-26` 8-lane fold (`0c64f4419c33`) with the two QUASAR lanes re-fingerprinted and folded on `2026-11-27` from `tools/release/lane_figures.json` after rebuilding QUASAR with exact `grouped_mse` and standalone DFlash2 `context_key`/`context_value` NVFP4 parents (`quasar_dflash2` `371.0 tok/s / 59.9%`, `quasar_mtp4` `224.3 tok/s / 56.1%`; note `code` is an `N=1` seeded trajectory and greedy `T=0` real-text controls tied the pre-rebuild artifact within `0.06pp` on code and `-0.43pp` on Chinese). That module's docstring carries the protocol note and the run level. These
 are the published figures, and `MEASURED_ENGINE` records the engine they came from, so
 `check_lane_figures.py` fails if the table and the tree disagree on it.
 
-**Measurement status (2026-11-26).** These figures describe the current engine (`0c64f4419c33`, running with `--memory-headroom 1536MiB` in `INVARIANT_FLAGS` to clear Windows WDDM Shared System Memory eviction across all eight lanes after post-startup speculative calibration, leaving `1.04-1.48 GiB` free VRAM and `295,432-403,701` KV tokens). The fold's run
-level was +5.1% median against the previous table (range -9.6% to +36.3%, with `quasar_dflash2` recovering from 235.6 to 321.1 tok/s), and acceptance on `quasar_mtp4`, `ninfer_dflash2`, and `swift_mtp4` reflects fixing `parse_spec_jsonl` in `tools/release/v3_profile_matrix.py` to count only `event == "request_done"` and skip both the 16-token probe and warmup request (`skip=2`). Note that upstream's `--spec-length-policy` default (`adaptive`) was tested interleaved against `fixed` on `start_ninfer_v3_dflash2_vision.bat` (`code`, `seed=1234`, default sampling) and measured 31.98% vs 32.39% (-0.41pp), ruling it out as the cause of the -8.8pp acceptance shift from `3959d3d68b6e`. The earlier 2026-11-03 interleaved comparison notes remain in `tools/release/profiles.py`.
+**Measurement status (2026-11-27).** These figures describe the current engine (`0c64f4419c33`, running with `--memory-headroom 1536MiB` in `INVARIANT_FLAGS` to clear Windows WDDM Shared System Memory eviction across all eight lanes after post-startup speculative calibration, leaving `1.04-1.48 GiB` free VRAM and `295,432-403,701` KV tokens). The `2026-11-26` 8-lane fold's run level was `+5.1%` median against the previous table (range `-9.6%` to `+36.3%`, with `quasar_dflash2` recovering from `235.6` to `321.1` tok/s before the `2026-11-27` QUASAR rebuild raised it to `371.0` tok/s), and acceptance on `quasar_mtp4`, `ninfer_dflash2`, and `swift_mtp4` reflects fixing `parse_spec_jsonl` in `tools/release/v3_profile_matrix.py` to count only `event == "request_done"` and skip both the 16-token probe and warmup request (`skip=2`). Note that upstream's `--spec-length-policy` default (`adaptive`) was tested interleaved against `fixed` on `start_ninfer_v3_dflash2_vision.bat` (`code`, `seed=1234`, default sampling) and measured 31.98% vs 32.39% (-0.41pp), ruling it out as the cause of the -8.8pp acceptance shift from `3959d3d68b6e`. The earlier 2026-11-03 interleaved comparison notes remain in `tools/release/profiles.py`.
 
 ## Which artifact is "best"
 
-**Accuracy:** QUASAR QAT (`nvfp4qat`) is the recommended line at 4.684860 PPL.
+**Accuracy:** QUASAR QAT (`nvfp4qat`) is the recommended line at 4.687083 PPL.
 NVIDIA ModelOpt (`nvfp4nvidia`) is within noise at 4.686759. The difference
 is not statistically meaningful on this corpus.
 
-**Decode throughput:** In the 2026-11-26 warmed fingerprint (`0c64f4419c33`), NVIDIA ModelOpt DFlash2 read
-344.9 tok/s on `code`, against Swift 1.5 DFlash2 at 336.1, QUASAR QAT DFlash2 at 321.1 and
+**Decode throughput:** Across the `2026-11-26` 8-lane fingerprint and the `2026-11-27` QUASAR QAT rebuild re-fingerprint (`0c64f4419c33`), QUASAR QAT DFlash2 leads the table at
+371.0 tok/s on `code`, against NVIDIA ModelOpt DFlash2 at 344.9, Swift 1.5 DFlash2 at 336.1, and
 NVFP4-full no-ex DFlash2 at 240.4 (under stochastic `temperature=1.0`, `seed=1234`). These are the table's own cells. This page publishes
 decode and accuracy; it does not rank lanes on prefill, which is measured per
 configuration and is not recorded per lane here.

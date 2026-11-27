@@ -39,19 +39,22 @@ import http.client
 import json
 import re
 import socket
-import subprocess
 import sys
 import time
 from pathlib import Path
 
 ACCEPT = re.compile(r"accepted ([\d,]+)/([\d,]+) \(([\d.]+)%\)")
+BYPASS = re.compile(r"\bbypass ([\d,]+)")
 DECODE = re.compile(r"decode ([\d.]+) tok/s")
+REQ_DONE = re.compile(r"\breq#\d+ done \|")
 REPO = Path(__file__).resolve().parents[2]
 SERVE = REPO / "build" / "apps" / ("ninfer-serve.exe" if sys.platform == "win32" else "ninfer-serve")
 DEFAULT_TEMPLATE = REPO / "tools" / "chat_templates" / "qwen3_8.jinja"
 
 sys.path.insert(0, str(REPO / "tools" / "release"))
+from engine import spawn_engine, stop_engine, wait_ready  # noqa: E402
 from profiles import PROFILES, launcher_args, launcher_environment  # noqa: E402
+from v3_profile_matrix import wait_free, wait_host_memory  # noqa: E402
 
 
 def set_flag(flags: list[str], flag: str, value: str | None) -> None:
@@ -127,6 +130,47 @@ def post_json(port: int, body: dict, timeout: float) -> dict:
     return {"status": response.status, "payload": payload}
 
 
+def parse_serve_log(body: str) -> dict:
+    """Parse completed-request speculative stats and decode speeds from serve.log.
+
+    Periodic ``throughput |`` status lines also contain ``accepted ...`` and ``decode ... tok/s``,
+    so only ``req#<id> done |`` lines are counted to avoid double-counting.
+    """
+    records: list[dict[str, float | int]] = []
+    decode: list[float] = []
+    bypass_steps = 0
+    done_lines = 0
+    for line in body.splitlines():
+        if not REQ_DONE.search(line):
+            continue
+        done_lines += 1
+        acc_match = ACCEPT.search(line)
+        if acc_match:
+            records.append(
+                {
+                    "accepted": int(acc_match.group(1).replace(",", "")),
+                    "drafted": int(acc_match.group(2).replace(",", "")),
+                    "percent": float(acc_match.group(3)),
+                }
+            )
+        bypass_match = BYPASS.search(line)
+        if bypass_match:
+            bypass_steps += int(bypass_match.group(1).replace(",", ""))
+        decode_match = DECODE.search(line)
+        if decode_match:
+            decode.append(float(decode_match.group(1)))
+    accepted = sum(int(record["accepted"]) for record in records)
+    drafted = sum(int(record["drafted"]) for record in records)
+    return {
+        "requests": done_lines or len(records),
+        "accepted": accepted,
+        "drafted": drafted,
+        "acceptance": accepted / max(1, drafted),
+        "bypass_steps": bypass_steps,
+        "decode": decode,
+    }
+
+
 def run_arm(artifact: Path, port: int, blocks: list[str], args: argparse.Namespace,
             run_dir: Path, profile: dict) -> dict:
     run_dir.mkdir(parents=True, exist_ok=True)
@@ -137,11 +181,13 @@ def run_arm(artifact: Path, port: int, blocks: list[str], args: argparse.Namespa
         # A depth A/B is the same artifact under two flag sets, so the lane's own value is substituted
         # rather than left in front of the probe's.
         set_flag(lane_flags, "--draft-tokens", str(args.draft_tokens))
-    if args.kv_capacity is not None:
+    if args.spec_length_policy is not None:
+        set_flag(lane_flags, "--spec-length-policy", args.spec_length_policy)
+    if args.context_capacity is not None:
         # Same reasoning: a probe that asks whether a per-request cost tracks capacity needs to shrink
-        # it without changing anything else. A capacity below --max-context is refused, so shrinking
-        # the reservation means shrinking the context too.
-        set_flag(lane_flags, "--kv-capacity", str(args.kv_capacity))
+        # it without changing anything else. A capacity below the minimum working set is refused, so
+        # shrinking the reservation means shrinking --max-context too.
+        set_flag(lane_flags, "--context-capacity", str(args.context_capacity))
     if args.max_context is not None:
         set_flag(lane_flags, "--max-context", str(args.max_context))
     if args.no_lm_head_draft:
@@ -161,15 +207,31 @@ def run_arm(artifact: Path, port: int, blocks: list[str], args: argparse.Namespa
         if cached.get("flags") == flags:
             return cached
         print(f"        cached {result_path.parent.name} ignored: its flags differ", flush=True)
+    wait_free()
+    wait_host_memory()
     model_id = None
-    with log_path.open("w", encoding="utf-8", newline="\n") as handle:
-        # The lane's own environment, exactly as its launcher sets it: NINFER_CUDA_SYNC is part of the
-        # configuration being measured, and a harness that omits it measures a lane nobody ships.
-        process = subprocess.Popen([str(SERVE), str(artifact), *flags], cwd=str(REPO), stdout=handle,
-                                   stderr=subprocess.STDOUT, env=launcher_environment(profile))
+    body = ""
+    for attempt in range(10):
+        handle = log_path.open("w", encoding="utf-8", newline="\n")
+        process = spawn_engine(
+            [str(SERVE), str(artifact), *flags],
+            stdout=handle,
+            cwd=str(REPO),
+            env=launcher_environment(profile),
+        )
+        stopped = False
         try:
-            if not wait_for_port(port, time.time() + args.startup_timeout):
-                raise SystemExit(f"{artifact.name}: serve never listened on {port}")
+            ready = wait_ready(port, process, timeout=int(args.startup_timeout))
+            if not ready:
+                stop_engine(process, handle)
+                stopped = True
+                body = log_path.read_text(encoding="utf-8", errors="replace") if log_path.exists() else ""
+                if "cudaMallocHost: out of memory" in body and attempt < 9:
+                    time.sleep(min(20, 5 * (attempt + 1)))
+                    wait_free()
+                    wait_host_memory()
+                    continue
+                raise SystemExit(f"{artifact.name}: serve failed to start on {port}")
             time.sleep(2.0)
             model_id = (get_json(port, "/v1/models").get("data") or [{}])[0].get("id")
             for index, block in enumerate(blocks, 1):
@@ -178,26 +240,22 @@ def run_arm(artifact: Path, port: int, blocks: list[str], args: argparse.Namespa
                                           "max_tokens": args.max_tokens,
                                           "temperature": args.temperature}, args.request_timeout)
                 print(f"        prompt {index}: http {answer['status']}", flush=True)
+            break
         finally:
+            if not stopped:
+                if process.poll() is None:
+                    time.sleep(2.0)
+                stop_engine(process, handle)
             time.sleep(2.0)
-            process.terminate()      # the SERVE is stopped; nothing else is killed
-            try:
-                process.wait(timeout=120)
-            except subprocess.TimeoutExpired:
-                pass
+            wait_free()
+            wait_host_memory()
 
     body = log_path.read_text(encoding="utf-8", errors="replace")
-    records = [{"accepted": int(a.replace(",", "")), "drafted": int(d.replace(",", "")),
-                "percent": float(p)} for a, d, p in ACCEPT.findall(body)]
+    parsed = parse_serve_log(body)
     result = {"artifact": artifact.name,
               "flags": flags,
               "model_id": model_id,
-              "requests": len(records),
-              "accepted": sum(record["accepted"] for record in records),
-              "drafted": sum(record["drafted"] for record in records),
-              "acceptance": (sum(record["accepted"] for record in records)
-                             / max(1, sum(record["drafted"] for record in records))),
-              "decode": [float(value) for value in DECODE.findall(body)]}
+              **parsed}
     result_path.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8", newline="\n")
     return result
 
@@ -218,14 +276,16 @@ def main() -> int:
     parser.add_argument("--max-tokens", type=int, default=512)
     parser.add_argument("--draft-tokens", type=int,
                         help="override the lane's own draft depth, for a depth A/B")
-    parser.add_argument("--kv-capacity",
-                        help="override the lane's --kv-capacity auto, so a probe can ask whether a "
+    parser.add_argument("--spec-length-policy", choices=("adaptive", "fixed"),
+                        help="override the server's --spec-length-policy default (adaptive|fixed)")
+    parser.add_argument("--context-capacity",
+                        help="override the lane's --context-capacity auto, so a probe can ask whether a "
                              "per-request cost tracks the capacity the lane reserves")
     parser.add_argument("--max-context", type=int,
                         help="override the lane's --max-context, which a sub-context capacity requires")
     parser.add_argument("--no-lm-head-draft", action="store_true",
-                        help="drop the lane's --lm-head-draft, so the optimized proposal head can be "
-                             "compared with the full head on real text; ADR-0005 asks for a per-profile "
+                        help="drop the lane's --proposal-head optimized, so the optimized proposal head "
+                             "can be compared with the full head on real text; ADR-0005 asks for a per-profile "
                              "record and the bench corpus cannot supply it")
     parser.add_argument("--temperature", type=float, default=0.0,
                         help="0 makes each arm's generation identical, which is what makes arms comparable")
@@ -264,12 +324,12 @@ def main() -> int:
                                           args.output_dir / f"{label}-r{round_index}", profile))
 
     print()
-    print(f"    {'arm':<22} {'round':>5} {'accepted':>9} {'drafted':>8} {'accept %':>9} {'decode':>8}")
+    print(f"    {'arm':<22} {'round':>5} {'accepted':>9} {'drafted':>8} {'bypass':>7} {'accept %':>9} {'decode':>8}")
     for label in labels:
         for round_index, record in enumerate(results[label], 1):
             decode = sum(record["decode"]) / len(record["decode"]) if record["decode"] else 0.0
             print(f"    {label[:22]:<22} {round_index:>5} {record['accepted']:>9} {record['drafted']:>8} "
-                  f"{record['acceptance'] * 100:>8.1f}% {decode:>8.1f}")
+                  f"{record.get('bypass_steps', 0):>7} {record['acceptance'] * 100:>8.1f}% {decode:>8.1f}")
     if len(labels) == 2:
         first = sum(r["acceptance"] for r in results[labels[0]]) / len(results[labels[0]])
         second = sum(r["acceptance"] for r in results[labels[1]]) / len(results[labels[1]])
