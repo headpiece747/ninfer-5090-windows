@@ -277,13 +277,14 @@ that earlier builds shipped.
 | `start_ninfer_v3_mtp4_vision.bat` | NVFP4-full | MTP (4) | yes | 262,144 | 182 tok/s | 55.2% |
 | `start_swift_v3_dflash2_vision.bat` | Swift 1.5 | DFlash2 (7) | yes | 262,144 | **336 tok/s** | 63.5% |
 | `start_swift_v3_mtp4_vision.bat` | Swift 1.5 | MTP (5) | yes | 262,144 | 214 tok/s | 60.7% |
-| `start_nvidia_v3_dflash2_vision.bat` | NVIDIA | DFlash2 (9) | yes | 262,144 | **345 tok/s** | 53.5% |
-| `start_nvidia_v3_mtp4_vision.bat` | NVIDIA | MTP (4) | yes | 262,144 | 169 tok/s | 57.1% |
+| `start_nvidia_v3_dflash2_vision.bat` | NVIDIA | DFlash2 (9) | yes | 262,144 | **346 tok/s** | 45.5% |
+| `start_nvidia_v3_mtp4_vision.bat` | NVIDIA | MTP (4) | yes | 262,144 | 193 tok/s | 47.4% |
 
 Every number was measured on an RTX 5090 with the exact arguments the launcher passes; every context
 ceiling is the highest value the engine accepts for that configuration -- the next step up is refused,
 not degraded. Decode is the column with the caveat (historical KV selection measured on 2026-10-13;
-current table folded on 2026-11-26 against engine `4f99d4cf49a5`):
+current table folded on 2026-11-26 against engine `0c64f4419c33`, with QUASAR re-folded on 2026-11-27
+and NVIDIA re-folded on 2026-12-02 after the 0.5x activation-divisor rebuild):
 `start_swift_v3_dflash2_vision.bat` read 261.6, 290.8, 293.8, 295.5 and 319.3 tok/s in five runs on this
 machine - 22% from lowest to highest - and `start_ninfer_v3_mtp4_vision.bat` read 186.6 to 212.8. Decode
 moves with the card's thermal and power state, which is machine-specific, so no temperature is a target and
@@ -296,7 +297,8 @@ figure. Compare lanes to each other and expect your own absolute figures to diff
 across sessions, so it is the column to trust in a comparison. Each row carries the identity of what
 measured it, that cell's own spread and the run level it was taken at in
 `tools/release/lane_figures.json`, which also carries the card state where the run recorded one and which
-the pre-commit hook checks; the table above was re-folded on 2026-11-26 (`4f99d4cf49a5`), superseding the
+the pre-commit hook checks; the table above reflects engine `0c64f4419c33` (2026-11-26 8-lane fold,
+2026-11-27 QUASAR rebuild, and 2026-12-02 NVIDIA rebuild), superseding the
 2026-09-30 table, the 2026-10-07 re-measurement (10.3-48.7% lower on seven lanes), the 2026-10-09
 pass, and the 2026-10-13 KV-dtype pass (`lane_figures.json` records each row).
 **Three lanes ship `--kv-dtype k8v4`** - `start_quasar_v3_dflash2_vision.bat`,
@@ -321,7 +323,7 @@ provenance. The QUASAR line (`nvfp4qat`) is the only one whose text weights are 
 quantization-aware-trained checkpoint imported unchanged, and the other three re-encode their FP8
 attention from the BF16 base; on the current full-corpus `fp8` perplexity baseline (`2026-10-07` in
 `docs/perplexity-baseline.md`, re-verified within `+/-0.11%` in
-`tools/release/verify_shipping_artifacts.py`), QUASAR (`4.684860`) and NVIDIA ModelOpt (`4.686759`)
+`tools/release/verify_shipping_artifacts.py`), QUASAR (`4.684860`) and NVIDIA ModelOpt (`4.685545`)
 lead (`nvfp4full` `4.724219`, `nvfp4full_noex` `4.727636`, `nvfp4swift15` `4.755739`). Compare artifacts only on
 the full corpus: a `--quick` figure is decided by four streams and is not comparable, as
 `docs/perplexity-baseline.md` explains. ADR-0004 records why each DFlash2 lane rides a third-party draft

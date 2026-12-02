@@ -835,7 +835,11 @@ def qwen3_8_27b_nvfp4_nvidia(model, recipe, sources):
         module = _SITE_MODULES.get((block, role))
         if module is None:
             raise ValueError(f"{name}: no NVFP4 site is registered for this projection")
-        divisor = _activation_divisor(quantized, f"{prefix}layers.{name.split('/')[2]}.", module)
+        # Measured 6-point activation-divisor U-curve [0.25..1.25] (2026-12-02, fp8 KV): 0.5x doubles
+        # activation headroom against __NV_SATFINITE clipping in nvfp4.cuh and minimizes both quick PPL
+        # (-0.273%) and full 1M PPL (4.685545 vs 4.690683 at 1.0x), while improving 20-prompt
+        # DOCUMENTED_SAMPLING acceptance/decode on DFlash2 (+0.81pp / +1.5%) and MTP4 (+2.58pp / +4.0%).
+        divisor = 0.5 * _activation_divisor(quantized, f"{prefix}layers.{name.split('/')[2]}.", module)
         recipe.assign(
             name,
             format="nvfp4",

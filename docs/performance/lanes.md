@@ -8,10 +8,10 @@ document explains the mapping and the measurement rationale behind it.
 
 ## The four model lines
 
-| Model line | Artifact file | Source | Full-corpus PPL (fp8 KV, 2026-10-07) | Role |
+| Model line | Artifact file | Source | Full-corpus PPL (fp8 KV) | Role |
 |---|---|---|---|---|
 | QUASAR QAT | `qwen3_8_27b_nvfp4qat.v3.ninfer` | QUASAR-QAT quantisation-aware training | **4.684860 — best** | Accuracy reference; recommended line |
-| NVIDIA ModelOpt | `qwen3_8_27b_nvfp4nvidia.v3.ninfer` | NVIDIA ModelOpt, built by this port | 4.686759 | Within noise of QUASAR; 20% smaller than official stock |
+| NVIDIA ModelOpt | `qwen3_8_27b_nvfp4nvidia.v3.ninfer` | NVIDIA ModelOpt, built by this port (0.5x activation divisor, 2026-12-02) | 4.685545 | Within noise of QUASAR; 20% smaller than official stock |
 | NVFP4-full | `qwen3_8_27b_nvfp4full.v3.ninfer` | unsloth requantisation, BF16 exceptions kept | 4.724219 | MTP lane image; BF16 exceptions worth +21.4 acceptance points |
 | NVFP4-full no-ex | `qwen3_8_27b_nvfp4full_noex.v3.ninfer` | unsloth, nine BF16 exception parents re-encoded to NVFP4 | 4.727636 | DFlash2 lane image; exceptions re-encoded to fit 262k+Vision |
 | Swift 1.5 | `qwen3_8_27b_nvfp4swift15.v3.ninfer` | UkisAI Swift 1.5 finetune, re-encoded by this port | 4.755739 | Both Swift lanes |
@@ -19,7 +19,7 @@ document explains the mapping and the measurement rationale behind it.
 PPL is fixed-corpus causal perplexity (`ninfer-perplexity --corpus`, full
 corpus, fp8 KV). Lower is better. The `nvfp4qat` line is documented as "the
 recommended line" in `docs/perplexity-baseline.md`; `nvfp4nvidia` is within
-measurement noise of it (4.686759 vs 4.687083). No artifact is best on every
+measurement noise of it (4.685545 vs 4.684860). No artifact is best on every
 domain — see the per-domain breakdown in `docs/perplexity-baseline.md`.
 
 ## The eight lanes
@@ -32,10 +32,10 @@ domain — see the per-domain breakdown in `docs/perplexity-baseline.md`.
 | `start_ninfer_v3_mtp4_vision.bat` | NVFP4-full | MTP4 | nvfp4full | 4 | fp8 | 262,144 | 181.7 | 55.2% |
 | `start_swift_v3_dflash2_vision.bat` | Swift 1.5 | DFlash2 | nvfp4swift15 | 7 | fp8 | 262,144 | 336.1 | 63.5% |
 | `start_swift_v3_mtp4_vision.bat` | Swift 1.5 | MTP4 | nvfp4swift15 | 5 | k8v4 | 262,144 | 214.0 | 60.7% |
-| `start_nvidia_v3_dflash2_vision.bat` | NVIDIA ModelOpt | DFlash2 | nvfp4nvidia | 9 | fp8 | 262,144 | 344.9 | 53.5% |
-| `start_nvidia_v3_mtp4_vision.bat` | NVIDIA ModelOpt | MTP4 | nvfp4nvidia | 4 | k8v4 | 262,144 | 168.8 | 57.1% |
+| `start_nvidia_v3_dflash2_vision.bat` | NVIDIA ModelOpt | DFlash2 | nvfp4nvidia | 9 | fp8 | 262,144 | 346.4 | 45.5% |
+| `start_nvidia_v3_mtp4_vision.bat` | NVIDIA ModelOpt | MTP4 | nvfp4nvidia | 4 | k8v4 | 262,144 | 193.1 | 47.4% |
 
-Decode tok/s and acceptance are from `tools/release/profiles.py`, holding the `2026-11-26` 8-lane fold (`0c64f4419c33`) with the two QUASAR lanes re-fingerprinted and folded on `2026-11-27` from `tools/release/lane_figures.json` after rebuilding QUASAR with exact `grouped_mse` and standalone DFlash2 `context_key`/`context_value` NVFP4 parents (`quasar_dflash2` `371.0 tok/s / 59.9%`, `quasar_mtp4` `224.3 tok/s / 56.1%`; note `code` is an `N=1` seeded trajectory and greedy `T=0` real-text controls tied the pre-rebuild artifact within `0.06pp` on code and `-0.43pp` on Chinese). That module's docstring carries the protocol note and the run level. These
+Decode tok/s and acceptance are from `tools/release/profiles.py`, holding the `2026-11-26` 8-lane fold (`0c64f4419c33`) with the QUASAR lanes re-folded on `2026-11-27` and the NVIDIA lanes re-folded on `2026-12-02` from `tools/release/lane_figures.json` (after rebuilding NVIDIA with the `0.5x` activation-divisor factor: `346.4 tok/s / 45.5%` DFlash2, `193.1 tok/s / 47.4%` MTP4). That module's docstring carries the protocol note and the run level. These
 are the published figures, and `MEASURED_ENGINE` records the engine they came from, so
 `check_lane_figures.py` fails if the table and the tree disagree on it.
 
@@ -43,12 +43,12 @@ are the published figures, and `MEASURED_ENGINE` records the engine they came fr
 
 ## Which artifact is "best"
 
-**Accuracy:** QUASAR QAT (`nvfp4qat`) is the recommended line at 4.687083 PPL.
-NVIDIA ModelOpt (`nvfp4nvidia`) is within noise at 4.686759. The difference
+**Accuracy:** QUASAR QAT (`nvfp4qat`) is the recommended line at 4.684860 PPL.
+NVIDIA ModelOpt (`nvfp4nvidia`) is within noise at 4.685545. The difference
 is not statistically meaningful on this corpus.
 
-**Decode throughput:** Across the `2026-11-26` 8-lane fingerprint and the `2026-11-27` QUASAR QAT rebuild re-fingerprint (`0c64f4419c33`), QUASAR QAT DFlash2 leads the table at
-371.0 tok/s on `code`, against NVIDIA ModelOpt DFlash2 at 344.9, Swift 1.5 DFlash2 at 336.1, and
+**Decode throughput:** Across the `2026-11-26` 8-lane fingerprint, `2026-11-27` QUASAR rebuild, and `2026-12-02` NVIDIA rebuild (`0c64f4419c33`), QUASAR QAT DFlash2 leads the table at
+371.0 tok/s on `code`, against NVIDIA ModelOpt DFlash2 at 346.4, Swift 1.5 DFlash2 at 336.1, and
 NVFP4-full no-ex DFlash2 at 240.4 (under stochastic `temperature=1.0`, `seed=1234`). These are the table's own cells. This page publishes
 decode and accuracy; it does not rank lanes on prefill, which is measured per
 configuration and is not recorded per lane here.

@@ -41,7 +41,7 @@ The values the shipping gate records, re-taken 2026-10-07 on the engine at `HEAD
 | `qwen3_8_27b_nvfp4qat.v3.ninfer` | fp8 | 4.684860 | the recommended line |
 | `qwen3_8_27b_nvfp4full.v3.ninfer` | fp8 | 4.724219 | the MTP-lane image of the unsloth line |
 | `qwen3_8_27b_nvfp4full_noex.v3.ninfer` | fp8 | 4.727636 | the DFlash2-lane image; +0.07% against `full` |
-| `qwen3_8_27b_nvfp4nvidia.v3.ninfer` | fp8 | 4.686759 | |
+| `qwen3_8_27b_nvfp4nvidia.v3.ninfer` | fp8 | 4.685545 | 2026-12-02 rebuild with 0.5x activation divisor (was 4.686759) |
 | `qwen3_8_27b_nvfp4swift15.v3.ninfer` | fp8 | 4.755739 | |
 | `qwen3_8_27b_nvfp4swift.v3.ninfer` (superseded) | fp8 | 4.725703 | verified from `_superseded` |
 | `qwen3_8_27b_nvfp4.v3.ninfer` (retired) | fp8 | 4.615687 | verified from `_superseded` |

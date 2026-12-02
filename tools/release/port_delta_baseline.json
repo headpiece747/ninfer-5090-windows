@@ -2257,7 +2257,7 @@
       "status": "M",
       "disposition": "windows",
       "review": "product",
-      "reason": "Adds this port's Qwen3.8-27B NVFP4 recipes (qwen3_8_27b_nvfp4_qat, qwen3_8_27b_nvfp4_unsloth, qwen3_8_27b_nvfp4_swift) and NVFP4 draft projection encoding."
+      "reason": "Adds this port's Qwen3.8-27B NVFP4 recipes (qwen3_8_27b_nvfp4_qat, qwen3_8_27b_nvfp4_unsloth, qwen3_8_27b_nvfp4_swift), 0.5x activation headroom scaling on qwen3_8_27b_nvfp4_nvidia (measured 4.685545 full 1M PPL vs 4.690683), and NVFP4 draft projection encoding."
     },
     "tools/convert/pipeline.py": {
       "status": "M",

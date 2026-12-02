@@ -155,8 +155,8 @@ ships, and every profile reaches the full native context. **Three lanes ship `--
 | `start_ninfer_v3_mtp4_vision.bat` | NVFP4-full | MTP (4) | yes | 262,144 | 182 tok/s | 55.2% |
 | `start_swift_v3_dflash2_vision.bat` | Swift15 | DFlash2 (7) | yes | 262,144 | **336 tok/s** | 63.5% |
 | `start_swift_v3_mtp4_vision.bat` | Swift15 | MTP (5) | yes | 262,144 | 214 tok/s | 60.7% |
-| `start_nvidia_v3_dflash2_vision.bat` | NVFP4-nvidia | DFlash2 (9) | yes | 262,144 | **345 tok/s** | 53.5% |
-| `start_nvidia_v3_mtp4_vision.bat` | NVFP4-nvidia | MTP (4) | yes | 262,144 | 169 tok/s | 57.1% |
+| `start_nvidia_v3_dflash2_vision.bat` | NVFP4-nvidia | DFlash2 (9) | yes | 262,144 | **346 tok/s** | 45.5% |
+| `start_nvidia_v3_mtp4_vision.bat` | NVFP4-nvidia | MTP (4) | yes | 262,144 | 193 tok/s | 47.4% |
 
 Context ceilings are measured, not assumed. The engine defaults to 512 MiB of automatic planning headroom (`kDefaultMemoryHeadroomBytes`), while all eight shipped Windows launchers pass `--memory-headroom 1536MiB` so automatic KV allocation leaves enough free device memory beyond post-startup speculative calibration to avoid Windows WDDM Shared System Memory eviction; the engine refuses a profile whose minimum runtime reservation plus headroom does not fit after weights. That ceiling is a property of the artifact's weight size:
 QUASAR's MTP lane carries 16.3 GiB of device weights and NVFP4-full's 17.1 GiB, both of which leave
@@ -181,8 +181,8 @@ rate.
   token against the target argmax for its verify column, and the maintainer notes state that
   speculation "does not impose token or logits equality between different quantization, prefill
   or kernel paths" — the batched verify kernel is not the single-token decode path, so a
-  near-tie can flip and the continuation diverges. Speculation measured roughly 2.1-4.4x faster
-  (168.8-371.0 tok/s across current lanes vs the historical 2026-10-08 non-speculative control of
+  near-tie can flip and the continuation diverges. Speculation measured roughly 2.3-4.4x faster
+  (181.7-371.0 tok/s across current lanes vs the historical 2026-10-08 non-speculative control of
   80.1-84.8 tok/s); the lane table above carries each launcher's own measured decode figure.
 - **Vision is free on every shipped artifact.** The with/without comparison at 262,144 is recorded
   in [ADR-0004](docs/adr/0004-vision-only-and-third-party-artifact.md), so every profile here carries Vision. The retired NVFP4 image did cost 16,384-27,008 tokens of context, which is

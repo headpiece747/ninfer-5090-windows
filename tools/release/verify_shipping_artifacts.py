@@ -72,10 +72,10 @@ OUTPUT_ROOT = ROOT / "profiles" / "perplexity"
 # this number. If it does, the variant touched something it should not have.
 SUPERSEDED = MODELS / "_superseded"
 ARTIFACTS: dict[str, tuple[str, float, Path, bool]] = {
-    "qwen3_8_27b_nvfp4qat.v3.ninfer": ("QUASAR QAT", 4.687083, MODELS, True),
+    "qwen3_8_27b_nvfp4qat.v3.ninfer": ("QUASAR QAT", 4.684860, MODELS, True),
     "qwen3_8_27b_nvfp4full.v3.ninfer": ("NVFP4-full", 4.724219, MODELS, True),
     "qwen3_8_27b_nvfp4full_noex.v3.ninfer": ("NVFP4-full no-exception", 4.727636, MODELS, True),
-    "qwen3_8_27b_nvfp4nvidia.v3.ninfer": ("NVIDIA ModelOpt", 4.686759, MODELS, True),
+    "qwen3_8_27b_nvfp4nvidia.v3.ninfer": ("NVIDIA ModelOpt", 4.685545, MODELS, True),
     "qwen3_8_27b_nvfp4swift15.v3.ninfer": ("Swift 1.5", 4.755739, MODELS, True),
     "qwen3_8_27b_nvfp4swift.v3.ninfer": ("Swift 1.0", 4.725703, SUPERSEDED, False),
     "qwen3_8_27b_nvfp4.v3.ninfer": ("retired nvfp4", 4.615687, SUPERSEDED, False),
