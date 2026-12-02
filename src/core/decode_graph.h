@@ -40,6 +40,7 @@ private:
 
     std::vector<cudaGraphNode_t> nodes_;
     std::vector<CooperativeKernel> cooperative_;
+    cudaGraph_t capture_ = nullptr;
     std::int8_t enabled_state_ = 1;
 };
 

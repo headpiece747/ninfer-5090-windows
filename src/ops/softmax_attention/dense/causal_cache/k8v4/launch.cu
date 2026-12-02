@@ -229,28 +229,26 @@ void launch_k8v4_ragged_short(const CausalShortLaunch& launch) {
             const auto run_tile = [&]<int Tokens>() {
                 invoke.template operator()<Tokens, true>(CausalCachedInput{});
             };
-            if constexpr (G::GroupSize <= 6) {
-                if (plan.query_tile == 9) {
+            switch (plan.query_tile) {
+            case 5: run_tile.template operator()<5>(); break;
+            case 6: run_tile.template operator()<6>(); break;
+            case 7: run_tile.template operator()<7>(); break;
+            case 8: run_tile.template operator()<8>(); break;
+            case 9:
+                if constexpr (G::GroupSize <= 6) {
                     run_tile.template operator()<9>();
-                } else if (plan.query_tile == 10) {
-                    run_tile.template operator()<10>();
+                    break;
                 } else {
-                    switch (plan.query_tile) {
-                    case 5: run_tile.template operator()<5>(); break;
-                    case 6: run_tile.template operator()<6>(); break;
-                    case 7: run_tile.template operator()<7>(); break;
-                    case 8: run_tile.template operator()<8>(); break;
-                    default: throw std::logic_error("ragged parallel grouped attention: invalid query tile");
-                    }
+                    throw std::logic_error("ragged parallel grouped attention: invalid query tile");
                 }
-            } else {
-                switch (plan.query_tile) {
-                case 5: run_tile.template operator()<5>(); break;
-                case 6: run_tile.template operator()<6>(); break;
-                case 7: run_tile.template operator()<7>(); break;
-                case 8: run_tile.template operator()<8>(); break;
-                default: throw std::logic_error("ragged parallel grouped attention: invalid query tile");
+            case 10:
+                if constexpr (G::GroupSize <= 6) {
+                    run_tile.template operator()<10>();
+                    break;
+                } else {
+                    throw std::logic_error("ragged parallel grouped attention: invalid query tile");
                 }
+            default: throw std::logic_error("ragged parallel grouped attention: invalid query tile");
             }
         }
         launch_causal_natural_merge<G, Merge, true, false, true>(

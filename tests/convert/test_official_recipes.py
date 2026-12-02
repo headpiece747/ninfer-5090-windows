@@ -31,6 +31,7 @@ artifacts instead: `verify_artifact.py --values` reports 192 `imported_words` an
 """
 from __future__ import annotations
 
+import struct
 import sys
 from pathlib import Path
 from unittest import mock
@@ -331,3 +332,43 @@ def test_nvfp4_draft_unshares_context_kv_with_standalone_nvfp4_parents(bf16_sour
     uses_by_param = {use["parameter"]: use["activation_policy"] for use in prepared.uses}
     assert uses_by_param["dflash2/layers/0/attention/context_key"] == "A16Only"
     assert uses_by_param["dflash2/layers/0/attention/context_value"] == "A16Only"
+
+
+def test_qwen3_8_27b_nvfp4_nvidia_scales_activation_divisors_by_half(bf16_sources) -> None:
+    """qwen3_8_27b_nvfp4_nvidia multiplies ModelOpt activation divisors by 0.5x (`AllowA4`),
+    while the 2026-10-08 a8policy comparison recipe retains the unscaled 1.0x divisor (`AllowA8`)."""
+    def run_for(recipe_name: str) -> tuple[dict[str, float], dict[str, str]]:
+        model = _build_model()
+        for site in [name for name in list(model.parameters) if "/mlp/" in name]:
+            del model.parameters[site]
+        recipe = Recipe(model)
+        sources = {
+            "base": bf16_sources["base"],
+            "quantized": bf16_sources["base"],
+            "dflash2": bf16_sources["base"],
+        }
+        with (
+            mock.patch.object(official_recipes, "_nvfp4_draft", lambda *a, **k: None),
+            mock.patch.object(official_recipes, "add_proposal", lambda *a, **k: None),
+            mock.patch.object(official_recipes, "_activation_divisor", return_value=24.0),
+        ):
+            RECIPES[recipe_name](model, recipe, sources)
+        prepared = recipe.prepare(device="cpu")
+        aux_bytes = {spec.id: data for spec, data in prepared.auxiliaries}
+        divisors: dict[str, float] = {}
+        policies: dict[str, str] = {}
+        for use in prepared.uses:
+            policies[use["parameter"]] = use["activation_policy"]
+            act_aux = (use.get("auxiliaries") or {}).get("activation_input_divisor")
+            if act_aux is not None:
+                divisors[use["parameter"]] = struct.unpack("<f", aux_bytes[act_aux["object"]])[0]
+        return divisors, policies
+
+    nv_divisors, nv_policies = run_for("qwen3_8_27b_nvfp4_nvidia")
+    a8_divisors, a8_policies = run_for("qwen3_8_27b_nvfp4_nvidia_a8policy")
+    assert nv_policies["text/layers/0/attention/query"] == "AllowA4"
+    assert a8_policies["text/layers/0/attention/query"] == "AllowA8"
+    assert nv_divisors["text/layers/0/attention/query"] == pytest.approx(12.0)
+    assert nv_divisors["text/layers/0/gdn/query"] == pytest.approx(12.0)
+    assert a8_divisors["text/layers/0/attention/query"] == pytest.approx(24.0)
+    assert a8_divisors["text/layers/0/gdn/query"] == pytest.approx(24.0)

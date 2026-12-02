@@ -141,6 +141,7 @@ Nvfp4WeightGeometry validate_nvfp4_weight(const Weight& weight, const char* oper
         weight.qhigh != nullptr || weight.high_plane_bytes != 0 ||
         weight.payload_bytes < geometry.required_payload_bytes ||
         !std::isfinite(weight.weight_scale) || weight.weight_scale <= 0.0F ||
+        !std::isfinite(1.0F / weight.weight_scale) ||
         !std::isfinite(weight.input_scale) || weight.input_scale <= 0.0F ||
         !operand::aligned(weight.qdata, 16) || !operand::aligned(weight.scales, 16)) {
         throw std::invalid_argument(std::string(operation) + ": invalid NVFP4 weight");
@@ -171,7 +172,8 @@ Nvfp4WeightGeometry validate_nvfp4_mul_weight(const Weight& weight, const char* 
     if (weight.qtype != QType::NVFP4_MUL || weight.layout != QuantLayout::BlockScaleK16M128x4 ||
         weight.scale_dtype != DType::FP8_E4M3FN || weight.group_size != 16 || weight.group != 16 ||
         !matrix_shape(weight) || weight.payload_bytes < geometry.required_payload_bytes ||
-        !std::isfinite(weight.weight_scale) || weight.weight_scale <= 0)
+        !std::isfinite(weight.weight_scale) || weight.weight_scale <= 0 ||
+        !std::isfinite(1.0F / weight.weight_scale))
         throw std::invalid_argument(std::string(operation) + ": invalid NVFP4 multiplier weight");
     weight_planes(weight, geometry.code_plane_bytes, geometry.scale_plane_bytes, 16, operation);
     return geometry;

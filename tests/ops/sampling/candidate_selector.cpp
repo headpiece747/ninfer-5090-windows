@@ -1293,6 +1293,9 @@ static int run_degenerate_scores() {
                 }
             }
         }
+        failures += draft_device.verify_guards(std::string(label) + " drafts");
+        failures += q_device.verify_guards(std::string(label) + " q");
+        failures += confidence_device.verify_guards(std::string(label) + " confidence");
         failures += scratch.verify_guards(std::string(label) + " workspace");
     };
 

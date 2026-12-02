@@ -23,6 +23,20 @@ FIGURES = REPO / "tools" / "release" / "lane_figures.json"
 PROFILES = REPO / "tools" / "release" / "profiles.py"
 
 
+def pair_pattern(name: str) -> re.Pattern[str]:
+    return re.compile(
+        rf'(file="{re.escape(name)}",(?:(?!\bdict\().)*?)(tok=)([0-9.]+)(,\s*acc=")([0-9.]+%?)(")',
+        re.S,
+    )
+
+
+def mem_pattern(name: str) -> re.Pattern[str]:
+    return re.compile(
+        rf'(file="{re.escape(name)}",(?:(?!\bdict\().)*?)(runtime=")([^"]*)(",\s*free=")([^"]*)(")',
+        re.S,
+    )
+
+
 def _fmt_mem(gib: float) -> str:
     if gib < 1.0:
         return f"{int(round(gib * 1024.0))} MiB"
@@ -38,7 +52,8 @@ def main() -> int:
     lanes = record.get("lanes", record)
 
     text = PROFILES.read_text(encoding="utf-8")
-    changed = []
+    changed: list[tuple[str, str, str, str, str]] = []
+    mem_changes: list[tuple[str, str, str, str, str]] = []
     for name, entry in lanes.items():
         cells = entry.get("cells", entry)
         code = cells.get("code") if isinstance(cells, dict) else None
@@ -51,17 +66,13 @@ def main() -> int:
             print(f"  {name}: code cell keys = {list(code)[:8]} (tok/accept not found)")
             continue
         # this lane's entry in profiles.py: its own file=, then tok=/acc=/runtime=/free=
-        pattern = re.compile(
-            rf'(file="{re.escape(name)}",(?:(?!\bdict\().)*?)(tok=)([0-9.]+)(,\s*acc=")([0-9.]+%?)(")',
-            re.S)
-        match = pattern.search(text)
+        match = pair_pattern(name).search(text)
         if not match:
             print(f"  {name}: no tok=/acc= pair matched in profiles.py")
             continue
         new_tok = f"{float(tok):.1f}"
         new_acc = f"{float(acc) * 100:.1f}%" if float(acc) <= 1.0 else f"{float(acc):.1f}%"
-        pair_changed = (match.group(3) != new_tok or match.group(5) != new_acc)
-        if pair_changed:
+        if match.group(3) != new_tok or match.group(5) != new_acc:
             changed.append((name, match.group(3), new_tok, match.group(5), new_acc))
             text = (text[:match.start(3)] + new_tok + text[match.end(3):match.start(5)] + new_acc +
                     text[match.end(5):])
@@ -70,16 +81,12 @@ def main() -> int:
         if cap and cap.get("runtime_gib") is not None and cap.get("free_gib") is not None:
             new_rt = _fmt_mem(float(cap["runtime_gib"]))
             new_fr = _fmt_mem(float(cap["free_gib"]))
-            mem_pat = re.compile(
-                rf'(file="{re.escape(name)}",(?:(?!\bdict\().)*?)(runtime=")([^"]*)(",\s*free=")([^"]*)(")',
-                re.S)
-            mem_match = mem_pat.search(text)
+            mem_match = mem_pattern(name).search(text)
             if mem_match and (mem_match.group(3) != new_rt or mem_match.group(5) != new_fr):
+                mem_changes.append((name, mem_match.group(3), new_rt, mem_match.group(5), new_fr))
                 text = (text[:mem_match.start(3)] + new_rt +
                         text[mem_match.end(3):mem_match.start(5)] + new_fr +
                         text[mem_match.end(5):])
-                if not pair_changed:
-                    changed.append((name, new_tok, new_tok, new_acc, new_acc))
 
     # The table's figures now come from this record, so the table's engine is this record's engine. Without
     # the rewrite, a fold leaves `check_lane_figures.py` certifying the record against a table that still
@@ -94,14 +101,19 @@ def main() -> int:
     print(f"\nfigures to fold: {len(changed)}")
     for name, old_tok, new_tok, old_acc, new_acc in changed:
         print(f"  {name}: tok {old_tok} -> {new_tok}   acc {old_acc} -> {new_acc}")
+    if mem_changes:
+        print(f"\nmemory to fold: {len(mem_changes)}")
+        for name, old_rt, new_rt, old_fr, new_fr in mem_changes:
+            print(f"  {name}: runtime {old_rt} -> {new_rt}   free {old_fr} -> {new_fr}")
 
     if engine_changed:
         print(f"  MEASURED_ENGINE: {engine_prev[:12]} -> {engine[:12]}")
 
-    if args.apply and (changed or engine_changed):
+    updated = len({row[0] for row in changed} | {row[0] for row in mem_changes})
+    if args.apply and (changed or mem_changes or engine_changed):
         PROFILES.write_text(text, encoding="utf-8", newline="\n")
-        print(f"\nwrote {PROFILES} ({len(changed)} lane(s) updated)")
-    elif changed or engine_changed:
+        print(f"\nwrote {PROFILES} ({updated} lane(s) updated)")
+    elif changed or mem_changes or engine_changed:
         print("\ndry run: nothing written (pass --apply)")
     return 0
 

@@ -226,12 +226,23 @@ bool SessionImpl::prepare_pause(SequenceHandle handle, runtime::PauseAction acti
         if (normalize) {
             normalization = executor().try_reserve(runtime::FrameKind::Compute);
             if (!normalization) return false;
-            if (control.permit) release_units(std::span(&handle, 1));
+            const auto prior_permit  = control.permit;
+            const auto restore_prior = [&] {
+                if (!prior_permit) return;
+                const std::array<ExecutionUnit, 1> restore{
+                    {handle, prior_permit->kind, prior_permit->tokens}};
+                (void)reserve_units(restore);
+            };
+            if (prior_permit) release_units(std::span(&handle, 1));
             const std::array<ExecutionUnit, 1> units{{handle, ExecutionUnitKind::Normalize, 0}};
-            if (!reserve_units(units)) return false;
+            if (!reserve_units(units)) {
+                restore_prior();
+                return false;
+            }
             placement = directory.assess(demand, *released);
             if (!placement.feasible()) {
                 release_units(std::span(&handle, 1));
+                restore_prior();
                 return false;
             }
         }

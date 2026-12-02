@@ -235,3 +235,11 @@ def test_grouped_mse_bounds_allow_outlier_clipping_and_reject_corruption() -> No
         weights.numel() ** 0.5 * scale
     )
     assert bad_rms > verify.grouped_rms_bound(spec)
+
+
+def test_report_observe_preserves_nan() -> None:
+    report = verify.Report()
+    report.observe("nvfp4", 0.1)
+    report.observe("nvfp4", float("nan"))
+    report.observe("nvfp4", 0.2)
+    assert verify.math.isnan(report.observed["nvfp4"])

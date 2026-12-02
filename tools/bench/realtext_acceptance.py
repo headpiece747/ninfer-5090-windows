@@ -35,6 +35,7 @@ something other than the lanes' regime.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import http.client
 import json
 import re
@@ -125,9 +126,13 @@ def post_json(port: int, body: dict, timeout: float) -> dict:
     connection.request("POST", "/v1/chat/completions", body=json.dumps(body).encode("utf-8"),
                        headers={"Content-Type": "application/json"})
     response = connection.getresponse()
-    payload = json.loads(response.read().decode("utf-8", errors="replace"))
+    raw_text = response.read().decode("utf-8", errors="replace")
     connection.close()
-    return {"status": response.status, "payload": payload}
+    try:
+        payload = json.loads(raw_text)
+    except json.JSONDecodeError:
+        payload = None
+    return {"status": response.status, "payload": payload, "raw": raw_text}
 
 
 def parse_serve_log(body: str) -> dict:
@@ -200,27 +205,42 @@ def run_arm(artifact: Path, port: int, blocks: list[str], args: argparse.Namespa
             del lane_flags[idx:idx + 2]
     set_flag(lane_flags, "--chat-template", str(args.template))
     flags = lane_flags
+    stat = artifact.stat()
+    prompt_sha256 = hashlib.sha256("\n\0".join(blocks).encode("utf-8")).hexdigest()
+    cache_key = {
+        "artifact": artifact.name,
+        "artifact_bytes": stat.st_size,
+        "artifact_mtime_ns": stat.st_mtime_ns,
+        "flags": flags,
+        "prompts": len(blocks),
+        "prompt_chars": args.prompt_chars,
+        "prompt_sha256": prompt_sha256,
+        "max_tokens": args.max_tokens,
+        "temperature": args.temperature,
+    }
     if result_path.is_file():
         cached = json.loads(result_path.read_text(encoding="utf-8"))
-        # The flags are the experiment, so a cached arm answers only for the flags it ran under: a
-        # directory reused across configurations would otherwise report the previous one's result.
-        if cached.get("flags") == flags:
+        # The flags and request parameters are the experiment, so a cached arm answers only for
+        # identical settings and a completed run: a failed or different run must not be reused.
+        if (all(cached.get(k) == v for k, v in cache_key.items())
+                and cached.get("requests", 0) >= len(blocks)):
             return cached
-        print(f"        cached {result_path.parent.name} ignored: its flags differ", flush=True)
+        print(f"        cached {result_path.parent.name} ignored: parameters differ", flush=True)
     wait_free()
     wait_host_memory()
     model_id = None
     body = ""
     for attempt in range(10):
         handle = log_path.open("w", encoding="utf-8", newline="\n")
-        process = spawn_engine(
-            [str(SERVE), str(artifact), *flags],
-            stdout=handle,
-            cwd=str(REPO),
-            env=launcher_environment(profile),
-        )
+        process = None
         stopped = False
         try:
+            process = spawn_engine(
+                [str(SERVE), str(artifact), *flags],
+                stdout=handle,
+                cwd=str(REPO),
+                env=launcher_environment(profile),
+            )
             ready = wait_ready(port, process, timeout=int(args.startup_timeout))
             if not ready:
                 stop_engine(process, handle)
@@ -240,20 +260,26 @@ def run_arm(artifact: Path, port: int, blocks: list[str], args: argparse.Namespa
                                           "max_tokens": args.max_tokens,
                                           "temperature": args.temperature}, args.request_timeout)
                 print(f"        prompt {index}: http {answer['status']}", flush=True)
+                if answer["status"] != 200:
+                    raise SystemExit(
+                        f"{artifact.name}: prompt {index} failed with HTTP {answer['status']}: "
+                        f"{answer.get('raw', '')[:160]}"
+                    )
             break
         finally:
-            if not stopped:
+            if not stopped and process is not None:
                 if process.poll() is None:
                     time.sleep(2.0)
                 stop_engine(process, handle)
+            elif not stopped:
+                handle.close()
             time.sleep(2.0)
             wait_free()
             wait_host_memory()
 
     body = log_path.read_text(encoding="utf-8", errors="replace")
     parsed = parse_serve_log(body)
-    result = {"artifact": artifact.name,
-              "flags": flags,
+    result = {**cache_key,
               "model_id": model_id,
               **parsed}
     result_path.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8", newline="\n")
@@ -296,9 +322,16 @@ def main() -> int:
     parser.add_argument("--template", type=Path, default=DEFAULT_TEMPLATE)
     parser.add_argument("--output-dir", type=Path, required=True)
     args = parser.parse_args()
-    profile = next((candidate for candidate in PROFILES if args.lane in candidate["file"]), None)
-    if profile is None:
+    matches = [c for c in PROFILES if args.lane in c["file"]]
+    exact = [c for c in matches if c["file"] == args.lane]
+    if exact:
+        profile = exact[0]
+    elif len(matches) == 1:
+        profile = matches[0]
+    elif not matches:
         raise SystemExit(f"no launcher profile matches {args.lane!r}")
+    else:
+        raise SystemExit(f"ambiguous lane {args.lane!r}: {[c['file'] for c in matches]}")
 
     if args.text:
         text = args.text.read_text(encoding="utf-8", errors="replace")
@@ -334,8 +367,8 @@ def main() -> int:
         first = sum(r["acceptance"] for r in results[labels[0]]) / len(results[labels[0]])
         second = sum(r["acceptance"] for r in results[labels[1]]) / len(results[labels[1]])
         print()
-        print(f"    pooled mean: {labels[0]} {first * 100:.2f}%, {labels[1]} {second * 100:.2f}% "
-              f"-> {second / first - 1:+.1%} for {labels[1]}")
+        delta_text = f" -> {second / first - 1:+.1%} for {labels[1]}" if first > 0 else " -> n/a (0.00% baseline)"
+        print(f"    pooled mean: {labels[0]} {first * 100:.2f}%, {labels[1]} {second * 100:.2f}%{delta_text}")
     print()
     print("    sanity: near 0.99 is a too-predictable prompt and near 0.10 too little context; real "
           "domains read 0.44-0.55")

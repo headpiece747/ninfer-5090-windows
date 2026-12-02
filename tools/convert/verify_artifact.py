@@ -31,9 +31,9 @@ absmax sites are bounded by ``grouped_bound`` (``0.5 / qmax`` of tensor max), wh
 ``grouped_mse`` sites are checked with ``grouped_rms_bound`` (``0.5 / qmax * (1 + 2**-10)``) and
 ``grouped_max_bound`` (``sqrt(group_size) * grouped_rms_bound``).
 
-**The weight divisor and every input divisor.** Each must be a positive finite FP32 word. The divisor
-words are compared against the source's stored ``input_scale`` where the site is an imported NVFP4 one,
-which is where a factor-of-six error would live.
+**The weight divisor and every input divisor.** Each must be a positive finite FP32 word.
+``check_divisors`` inspects the stored FP32 words inside the artifact directly without opening sources;
+source ``input_scale`` provenance is checked by recipe tests in ``tests/convert/test_official_recipes.py``.
 
 **The W8 endpoints are NOT value-checked, and an earlier revision of this docstring said they were.**
 It claimed "Both W8 endpoints against base rows ... compared against the BF16 base's rows rather than
@@ -200,7 +200,8 @@ class Report:
         a tighter bet than another: "Q4 measured 0.0718 against a bound of 0.0715" is a fact about
         this artifact, while "PASS" is not.
         """
-        if error_ratio > self.observed.get(key, -1.0):
+        prev = self.observed.get(key)
+        if prev is None or (not math.isnan(prev) and (math.isnan(error_ratio) or error_ratio > prev)):
             self.observed[key] = error_ratio
 
 
@@ -455,13 +456,23 @@ def check_values(
     for name, binding in sorted(directory.bindings.items()):
         object_ids = _binding_objects(binding)
         if len(object_ids) != 1:
+            for oid in object_ids:
+                oid_obj = _object(by_id, oid)
+                if (
+                    oid_obj is not None
+                    and getattr(oid_obj, "kind", "") == "tensor"
+                    and (oid_obj.format.startswith("nvfp4") or oid_obj.format in QUANT_FORMATS)
+                ):
+                    report.note(f"values skipped {name}: multi-part binding ({len(object_ids)} parts)")
+                    break
             continue
         obj = _object(by_id, object_ids[0])
         if obj is None or getattr(obj, "kind", "") != "tensor":
             continue
-        if len(obj.shape) != 2:
-            continue
         if not obj.format.startswith("nvfp4") and obj.format not in QUANT_FORMATS:
+            continue
+        if len(obj.shape) != 2:
+            report.note(f"values skipped {name}: rank-{len(obj.shape)} {obj.format}")
             continue
         columns = obj.shape[1]
         parts = binding.get("parts")

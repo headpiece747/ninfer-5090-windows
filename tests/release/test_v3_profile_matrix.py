@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import re
 import sys
 from pathlib import Path
 
@@ -11,8 +10,9 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "tools" / "release"))
 sys.path.insert(0, str(REPO / "tools" / "bench"))
 
+from fold_lane_figures import pair_pattern  # noqa: E402
 from lane_fingerprint import acceptance_rate  # noqa: E402
-from v3_profile_matrix import parse_capacity, parse_spec_jsonl  # noqa: E402
+from v3_profile_matrix import parse_capacity, parse_spec_jsonl, per_position_profile  # noqa: E402
 
 
 def test_parse_capacity_three_line_banner_with_zero_bytes() -> None:
@@ -136,8 +136,28 @@ def test_fold_regex_does_not_cross_dict_entries() -> None:
         'dict(file="lane_a.bat", tok=100.0, acc="N/A", runtime="10.0 GiB", free="1.0 GiB"),\n'
         'dict(file="lane_b.bat", tok=200.0, acc="50.0%", runtime="11.0 GiB", free="2.0 GiB"),\n'
     )
-    pat = re.compile(
-        r'(file="lane_a\.bat",(?:(?!\bdict\().)*?)(tok=)([0-9.]+)(,\s*acc=")([0-9.]+%?)(")',
-        re.S,
-    )
-    assert pat.search(sample) is None
+    assert pair_pattern("lane_a.bat").search(sample) is None
+
+
+def test_per_position_profile_uses_attempted_counts_and_keeps_backend_on_none(tmp_path: Path) -> None:
+    # Regression guard: attempted_per_position can exceed prior accepted+1 when DFlash2 skips or falls back,
+    # and a record with `"backend": null` must not clobber a previously seen backend string.
+    profile = per_position_profile([{
+        "spec_rounds": 4,
+        "accept_per_position": [4, 2, 1],
+        "attempt_per_position": [8, 4, 2],
+    }])
+    assert profile == "50/50/50"
+
+    jsonl = tmp_path / "req.jsonl"
+    rows = [
+        {"event": "request_done", "speculative": {
+            "backend": "dflash2", "accepted_tokens": 4, "drafted_tokens": 8, "rounds": 1,
+        }},
+        {"event": "request_done", "speculative": {
+            "backend": None, "accepted_tokens": 2, "drafted_tokens": 4, "rounds": 1,
+        }},
+    ]
+    jsonl.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+    parsed = parse_spec_jsonl(jsonl, skip=0)
+    assert parsed["spec_backend"] == "dflash2"

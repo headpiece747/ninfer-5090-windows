@@ -42,7 +42,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from engine import kill_servers, stop_engine, wait_ready  # noqa: E402
-from profiles import PROFILES, QUASAR, NVFP4FULL, SWIFT15, NVIDIA, INVARIANT_FLAGS, by_file, launcher_args, launcher_environment, template_path  # noqa: E402
+from profiles import PROFILES, QUASAR, NVFP4FULL, NVFP4FULLNOEX, SWIFT15, NVIDIA, INVARIANT_FLAGS, by_file, launcher_args, launcher_environment, template_path  # noqa: E402
 
 EXE = Path(__file__).resolve().parents[2] / "build" / "apps" / "ninfer-serve.exe"
 MODELS = Path(r"C:\AI\models")
@@ -90,7 +90,7 @@ ARTS["swift"] = str(SUPERSEDED / "qwen3_8_27b_nvfp4swift.v3.ninfer")
 # NVFP4-full with its nine BF16 exception parents encoded to NVFP4. Kept addressable because it is
 # the candidate that restores the native context on the DFlash2 + Vision lane, and every figure
 # quoted for it is measured against the BF16-exception build under the same name below.
-ARTS["nvfp4fullnoex"] = "qwen3_8_27b_nvfp4full_noex.v3.ninfer"
+ARTS["nvfp4fullnoex"] = NVFP4FULLNOEX
 # ART_BY_FILE maps a profile's `art` field back to an ARTS key, so it only covers the shipping
 # artifacts in the model directory, whose ARTS values are bare filenames. The two superseded entries
 # above are absolute paths under _superseded and are deliberately unreachable through profile mode:
@@ -600,8 +600,10 @@ def parse_spec_jsonl(path: Path, skip: int = 0) -> dict:
         proposed += sp.get("proposed_tokens", 0)
         committed_draft += sp.get("committed_draft_tokens", 0)
         bypass += sp.get("bypass_steps", 0)
-        backend = sp.get("backend", backend)
-        window = sp.get("draft_window", window)
+        if isinstance(sp.get("backend"), str) and sp.get("backend"):
+            backend = sp["backend"]
+        if sp.get("draft_window") is not None:
+            window = sp["draft_window"]
         gens += 1
         # Per-position acceptance, summed. Issue 119 measured this on the NVFP4 MTP lane and found
         # the loss concentrated in the deeper positions (84/72/58 against groupwise's 93/85/75), so
@@ -744,71 +746,74 @@ def run_profile(art: str = "", spec: str = "", draft: int = 0, vision: bool = Fa
     fh = None
     ready = False
     text = ""
-    for attempt in range(5):
-        proc, fh = start(profile, args, log)
-        ready = wait_ready(PORT, proc)
+    try:
+        for attempt in range(5):
+            proc, fh = start(profile, args, log)
+            ready = wait_ready(PORT, proc)
+            if ready:
+                time.sleep(3)  # let the capacity/stats lines flush
+            text = log.read_text(encoding="utf-8", errors="replace") if log.exists() else ""
+            if ready or "cudaMallocHost: out of memory" not in text or attempt == 4:
+                break
+            if proc is not None and proc.poll() is not None:
+                if fh is not None:
+                    fh.close()
+                    fh = None
+            else:
+                stop_engine(proc, fh)
+                fh = None
+            proc = None
+            attempt_log = OUT / f"sweep_{tag}.attempt{attempt}.txt"
+            if log.exists():
+                attempt_log.write_text(text, encoding="utf-8")
+            time.sleep(5 * (attempt + 1))
+            freed = wait_free()
+            wait_host_memory()
+            kv_before = gpu_used_mib()
+
+        record: dict = {
+            "tag": tag, "art": art, "spec": spec, "draft": draft, "vision": vision,
+            "max_context": max_context, "ready": ready,
+            "vram_before_mib": kv_before, "vram_freed": freed,
+            "log": log.name,
+        }
+        # The KV format is part of the configuration and was not recorded, so the two arms of a format
+        # A/B wrote identical tags and identical records -- which makes the comparison unattributable
+        # from the append-only file it is decided from. Read from the argument list, and null when the
+        # list carries none: a default this harness did not pass is not a format it may claim, which is
+        # how six refused probe runs on 2026-10-09 recorded "k8v4" while the engine ran its own default.
+        record["kv_dtype"] = next((args[i + 1] for i, a in enumerate(args)
+                                   if a == "--kv-dtype" and i + 1 < len(args)), None)
+        if profile is not None:
+            record["device_state_slots"] = slots or str(profile["device_state_slots"])
+        record.update(parse_capacity(text))
         if ready:
-            time.sleep(3)  # let the capacity/stats lines flush
-        text = log.read_text(encoding="utf-8", errors="replace") if log.exists() else ""
-        if ready or "cudaMallocHost: out of memory" not in text or attempt == 4:
-            break
+            missing_cap = [k for k in ("kv_tokens", "runtime_gib", "free_gib") if k not in record]
+            if missing_cap:
+                record["capacity_error"] = f"missing {', '.join(missing_cap)}"
+        record["spec_lines"] = parse_spec(text)
+
+        if ready and measure:
+            try:
+                record.update(measure_decode(jsonl=jsonl, greedy=greedy, domain=domain, sampling=sampling))
+            except urllib.error.HTTPError as e:
+                record["measure_error"] = f"HTTP {e.code} {e.read().decode('utf-8', 'replace')[:150]}"
+            except Exception as e:  # noqa: BLE001
+                record["measure_error"] = f"{type(e).__name__}: {e}"
+            try:
+                record["vram_peak_mib"] = gpu_used_mib()
+            except Exception:  # noqa: BLE001
+                pass
+        elif not ready:
+            record["refusal"] = refusal_reason(text)
+    finally:
         if proc is not None and proc.poll() is not None:
             if fh is not None:
                 fh.close()
-                fh = None
-        else:
+        elif proc is not None:
             stop_engine(proc, fh)
-            fh = None
-        proc = None
-        attempt_log = OUT / f"sweep_{tag}.attempt{attempt}.txt"
-        if log.exists():
-            attempt_log.write_text(text, encoding="utf-8")
-        time.sleep(5 * (attempt + 1))
-        freed = wait_free()
-        wait_host_memory()
-        kv_before = gpu_used_mib()
-
-    record: dict = {
-        "tag": tag, "art": art, "spec": spec, "draft": draft, "vision": vision,
-        "max_context": max_context, "ready": ready,
-        "vram_before_mib": kv_before, "vram_freed": freed,
-        "log": log.name,
-    }
-    # The KV format is part of the configuration and was not recorded, so the two arms of a format
-    # A/B wrote identical tags and identical records -- which makes the comparison unattributable
-    # from the append-only file it is decided from. Read from the argument list, and null when the
-    # list carries none: a default this harness did not pass is not a format it may claim, which is
-    # how six refused probe runs on 2026-10-09 recorded "k8v4" while the engine ran its own default.
-    record["kv_dtype"] = next((args[i + 1] for i, a in enumerate(args)
-                               if a == "--kv-dtype" and i + 1 < len(args)), None)
-    if profile is not None:
-        record["device_state_slots"] = slots or str(profile["device_state_slots"])
-    record.update(parse_capacity(text))
-    if ready:
-        missing_cap = [k for k in ("kv_tokens", "runtime_gib", "free_gib") if k not in record]
-        if missing_cap:
-            record["capacity_error"] = f"missing {', '.join(missing_cap)}"
-    record["spec_lines"] = parse_spec(text)
-
-    if ready and measure:
-        try:
-            record.update(measure_decode(jsonl=jsonl, greedy=greedy, domain=domain, sampling=sampling))
-        except urllib.error.HTTPError as e:
-            record["measure_error"] = f"HTTP {e.code} {e.read().decode('utf-8', 'replace')[:150]}"
-        except Exception as e:  # noqa: BLE001
-            record["measure_error"] = f"{type(e).__name__}: {e}"
-        try:
-            record["vram_peak_mib"] = gpu_used_mib()
-        except Exception:  # noqa: BLE001
-            pass
-    elif not ready:
-        record["refusal"] = refusal_reason(text)
-
-    if proc is not None and proc.poll() is not None:
-        if fh is not None:
+        elif fh is not None:
             fh.close()
-    else:
-        stop_engine(proc, fh)
     time.sleep(2)
 
     with RECORDS.open("a", encoding="utf-8") as f:
@@ -886,14 +891,22 @@ def per_position_profile(recs: list[dict]) -> str:
         # position i is position i-1 *of the same round*, so reading it back out of the running
         # total would charge later records for earlier ones' rounds.
         own = [int(c) for c in counts]
+        attempts_raw = rec.get("attempt_per_position")
+        own_attempts = (
+            [int(c) for c in attempts_raw]
+            if isinstance(attempts_raw, list) and len(attempts_raw) >= len(own)
+            else None
+        )
         while len(accepted) < len(own):
             accepted.append(0)
             drafted.append(0)
         for i, count in enumerate(own):
             accepted[i] += count
-            # Position 0 is offered on every round; position i is offered on every round that got
-            # past position i-1, so a round that rejects early never offers the later positions.
-            drafted[i] += own[i - 1] if i else max(1, rec.get("spec_rounds", 1))
+            if own_attempts is not None:
+                drafted[i] += own_attempts[i]
+            else:
+                # Legacy records without attempt_per_position fall back to the prior position's accepts.
+                drafted[i] += own[i - 1] if i else max(1, rec.get("spec_rounds", 1))
     out = []
     for i, acc in enumerate(accepted):
         if drafted[i] <= 0:

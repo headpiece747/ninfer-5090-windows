@@ -299,12 +299,13 @@ int main(int argc, char** argv) {
                 {"maxItems", 2}}}}},
             {"required", {"description", "values"}},
             {"additionalProperties", false}};
-        auto json_request       = literal("unused", 0.8f);
+        auto json_request       = literal("unused", 0.0f);
         json_request.constraint = ninfer::OutputConstraint::json_schema(schema.dump());
         const auto record       = [&](const nlohmann::ordered_json& spec,
                                 const ninfer::GenerationResult& value) {
             require(value.finish_reason == ninfer::FinishReason::StopToken,
-                          "JSON generation was truncated");
+                    "JSON generation was truncated (" + std::to_string(value.content.size()) +
+                        " bytes): " + value.content);
             require(nlohmann::json::accept(value.content), "JSON output is not parseable");
             if (const char* report = std::getenv("NINFER_TEST_SCHEMA_REPORT")) {
                 std::ofstream file(report, std::ios::app);

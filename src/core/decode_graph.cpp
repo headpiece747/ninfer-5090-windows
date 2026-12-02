@@ -125,15 +125,25 @@ std::vector<cudaGraphNode_t> kernel_chain(cudaGraphNode_t root, std::size_t size
 } // namespace
 
 void DecodeGraphSection::begin(cudaStream_t stream) {
-    nodes_ = captured_nodes(active_capture(stream));
+    if (capture_) throw std::logic_error("decode graph section capture already active");
+    const cudaGraph_t capture = active_capture(stream);
+    nodes_                    = captured_nodes(capture);
     cooperative_.clear();
+    capture_       = capture;
     enabled_state_ = 1;
 }
 
 void DecodeGraphSection::end(cudaStream_t stream) {
-    auto added = added_nodes(active_capture(stream), std::move(nodes_));
+    const cudaGraph_t capture = active_capture(stream);
+    if (!capture_ || capture != capture_)
+        throw std::logic_error("decode graph section end must match active capture");
+    auto added = added_nodes(capture, std::move(nodes_));
     nodes_.clear();
     cooperative_.clear();
+    capture_ = nullptr;
+    std::vector<cudaGraphNode_t> section_nodes;
+    std::vector<CooperativeKernel> section_cooperative;
+    section_nodes.reserve(added.size());
     for (const auto node : added) {
         cudaGraphNodeType type;
         check_graph(cudaGraphNodeGetType(node, &type), "cudaGraphNodeGetType");
@@ -142,13 +152,15 @@ void DecodeGraphSection::end(cudaStream_t stream) {
             throw std::logic_error(
                 "a switchable graph section must contain only kernels or copies");
         if (type == cudaGraphNodeTypeKernel && cooperative_kernel(node)) {
-            auto& saved = cooperative_.emplace_back(node, cudaKernelNodeParams{});
+            auto& saved = section_cooperative.emplace_back(node, cudaKernelNodeParams{});
             check_graph(cudaGraphKernelNodeGetParams(node, &saved.original),
                         "cudaGraphKernelNodeGetParams");
             continue;
         }
-        nodes_.push_back(node);
+        section_nodes.push_back(node);
     }
+    nodes_       = std::move(section_nodes);
+    cooperative_ = std::move(section_cooperative);
 }
 
 void DecodeGraphSection::capture(cudaStream_t stream, const std::function<void()>& body) {
@@ -159,6 +171,7 @@ void DecodeGraphSection::capture(cudaStream_t stream, const std::function<void()
     } catch (...) {
         nodes_.clear();
         cooperative_.clear();
+        capture_       = nullptr;
         enabled_state_ = 1;
         throw;
     }
@@ -376,14 +389,14 @@ void DecodeGraphExecutable::launch(cudaStream_t stream) {
     nvtx::ScopedRange launch_range(nvtx::Name::CudaGraphLaunch, nvtx::Category::Graph);
     if (!ready()) { throw std::logic_error("cannot launch an empty CUDA Graph executable"); }
     check_graph(cudaGraphLaunch(exec_, stream), "cudaGraphLaunch");
-    if (auto* observer = g_launch_observer.load(std::memory_order_relaxed)) {
+    if (auto* observer = g_launch_observer.load(std::memory_order_acquire)) {
         observer(static_cast<void*>(exec_));
     }
 }
 
 DecodeGraphExecutable::LaunchObserver
 DecodeGraphExecutable::set_launch_observer(LaunchObserver observer) noexcept {
-    return g_launch_observer.exchange(observer, std::memory_order_relaxed);
+    return g_launch_observer.exchange(observer, std::memory_order_release);
 }
 
 bool DecodeGraphExecutable::ready() const noexcept { return exec_ != nullptr; }

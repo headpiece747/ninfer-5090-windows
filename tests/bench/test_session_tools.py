@@ -157,3 +157,11 @@ def test_parse_serve_log_ignores_throughput_lines_and_sums_bypasses() -> None:
     assert parsed["acceptance"] == pytest.approx(0.5)
     assert parsed["bypass_steps"] == 1239
     assert parsed["decode"] == [320.5, 280.0]
+
+
+def test_parse_serve_log_zero_drafted_returns_zero_acceptance() -> None:
+    parsed = parse_serve_log("2026-11-26 10:00:05  INFO  req#1 done | decode 81.2 tok/s\n")
+    assert parsed["requests"] == 1
+    assert parsed["drafted"] == 0
+    assert parsed["acceptance"] == 0.0
+    assert parsed["decode"] == [81.2]

@@ -97,7 +97,9 @@ the activation amax its own producer calibrated with, in the per-site `input_sca
 The two differ only by NVFP4's factor of 6 in the global scale, and a ModelOpt checkpoint proves
 both maxima are 448: its scaled codes saturate exactly 448.0 in the FP8 and the NVFP4 matrices
 alike. The `1 / input_scale` form is already the divisor this port binds for imported NVFP4 sites,
-which the published Swift artifact exercises end to end.
+which the published Swift artifact exercises end to end. For NVIDIA ModelOpt (`qwen3_8_27b_nvfp4_nvidia`),
+the re-encoded attention and linear-attention sites bind `0.5 * d_x` to prevent `__NV_SATFINITE`
+activation clipping.
 
 Prefer encoding from the checkpoint's **BF16** source when one exists — `ukisai/Swift-1.5-Qwen3.8-27b`
 is ungated and 18 shards — rather than dequantizing FP8 and re-quantizing it, which carries the FP8
@@ -158,8 +160,9 @@ verification and the payload digest as the artifact's identity.
 
 ## 3. Keep device weights inside the envelope that reaches the full context
 
-The engine refuses a profile whose minimum runtime reservation plus its 1 GiB automatic headroom
-does not fit in what remains after weights, and it reports the byte counts when it refuses.
+The engine refuses a profile whose minimum runtime reservation plus its configured headroom (default
+512 MiB; `INVARIANT_FLAGS` passes `--memory-headroom 1536MiB` across all eight shipped launchers) does not
+fit in what remains after weights, and it reports the byte counts when it refuses.
 
 | build (launcher flags, `fp8` KV) | device weights | reach, vision on | reach, vision off |
 |---|---:|---:|---:|

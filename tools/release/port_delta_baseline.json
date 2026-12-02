@@ -1,6 +1,6 @@
 {
   "against": "upstream/dev",
-  "recorded": "2026-11-26",
+  "recorded": "2026-12-02",
   "note": "Every upstream-owned path the port diverges from, and why. Filed by review. check_port_delta.py --check fails when a path is added here without a commit recording it, and equally when an entry no longer diverges -- a stale entry is worse than none, because it hides the next real change under an expected one.",
   "paths": {
     ".codex/hooks.json": {
@@ -812,6 +812,12 @@
       "disposition": "unknown",
       "review": "product",
       "reason": "Tracks prepare_shared() cudaFuncSetAttribute configuration per device ID via atomic bitmask instead of caching a single process-wide static error status."
+    },
+    "src/ops/common/host/operands.cpp": {
+      "status": "M",
+      "disposition": "unknown",
+      "review": "product",
+      "reason": "Port hardening (goldfish-review): reject subnormal positive weight_scale values whose 1.0F / weight_scale reciprocal is non-finite in validate_nvfp4_weight and validate_nvfp4_mul_weight."
     },
     "src/ops/dynamic_grouped_conv/add/add.cpp": {
       "status": "M",
@@ -1649,7 +1655,7 @@
     },
     "tests/models/glm5next/test_session.cpp": {
       "status": "M",
-      "disposition": "windows",
+      "disposition": "unknown",
       "review": "windows",
       "reason": "Replaces 5s tight std::this_thread::yield() polling loops with 1ms sleep_for under a 30s deadlock safety timeout to prevent thread-scheduler starvation under parallel Windows CTest."
     },

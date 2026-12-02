@@ -1560,7 +1560,9 @@ recipe measured and does rather than only what it says: it records mixed NVFP4/F
 layers *and* the language model head, FP8 on self-attention and linear-attention, and a 2,048-sample
 Local-Hessian calibration -- which is the source of the 401 `input_scale` values that make a corpus
 unnecessary here. The divisor probes which form applies, `1 / input_scale` where the site is already
-NVFP4 and `6 / input_scale` where it is FP8.
+NVFP4 and `6 / input_scale` where it is FP8; since 2026-12-02 `qwen3_8_27b_nvfp4_nvidia` scales those
+derived divisors by `0.5` to double activation headroom against `__NV_SATFINITE` clipping (see
+`official_recipes.py` and [lanes.md](../performance/lanes.md) for current lane figures).
 
 ### 19.3 Production and verification
 

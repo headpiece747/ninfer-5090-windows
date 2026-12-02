@@ -794,10 +794,12 @@ def qwen3_8_27b_nvfp4_nvidia(model, recipe, sources):
     `input_scale` from NVIDIA's own Local-Hessian calibration over 2048 samples.
 
     That calibration is reusable here without a corpus because the divisor probes which form applies:
-    an already-NVFP4 site records `amax / (6 * 448)` and yields `1 / input_scale`, an FP8 site records
-    `amax / 448` and yields `6 / input_scale`. The sites re-encoded here are the ones whose input is the
-    hidden state, which is the class that transferred exactly when checked against the published
-    profile's divisors (53.4925 at layer 0's GDN input, identical in three artifacts).
+    an already-NVFP4 site records `amax / (6 * 448)` (`1 / input_scale`), and an FP8 site records
+    `amax / 448` (`6 / input_scale`). Re-encoded attention and linear-attention sites bind `0.5 *` of that
+    derived divisor (doubling activation headroom against `__NV_SATFINITE` clipping in `nvfp4.cuh`).
+    The sites re-encoded here are the ones whose input is the hidden state, which is the class that
+    transferred exactly when checked against the published profile's divisors (53.4925 at layer 0's GDN
+    input before the `0.5 *` scaling, identical across three source checkpoints).
 
     `lm_head` is NVFP4 in the source but is re-encoded to Q8 from the BF16 base, as the shipped
     artifacts bind. `gdn/a_projection` and `gdn/b_projection` are BF16: at (96, 5120) the NVFP4 layout
@@ -923,7 +925,7 @@ def qwen3_8_27b_nvfp4_nvidia_a8policy(model, recipe, sources):
         module = _SITE_MODULES.get((block, role))
         if module is None:
             raise ValueError(f"{name}: no NVFP4 site is registered for this projection")
-        # The divisor is still recorded, so the permission is the only difference from the shipped line.
+        # Uses the unscaled 1.0x divisor from the 2026-10-08 experiment so only permission changes vs that baseline.
         divisor = _activation_divisor(quantized, f"{prefix}layers.{name.split('/')[2]}.", module)
         recipe.assign(
             name,
@@ -1011,7 +1013,7 @@ def qwen3_8_27b_nvfp4_nvidia_attn8(model, recipe, sources):
     and the one `d0xin`'s published artifact ships; the port's stock recipe already implements the same
     predicate (`"/mlp/" in name and layer < 56`).
 
-    Measured 2026-10-08 against `qwen3_8_27b_nvfp4nvidia`, same source, one difference:
+    Measured 2026-10-08 against the pre-0.5x `qwen3_8_27b_nvfp4nvidia` baseline, same source, one difference:
 
     * perplexity 4.648907 against 4.686759 (-0.81%), all 16 streams and all four domains better;
     * DFlash2 acceptance 0.1957 against 0.1106 (+77% relative) and decode +24.4%, from a flat round cost --

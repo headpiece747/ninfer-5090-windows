@@ -59,13 +59,20 @@ void require_weight(const Weight& w, const ContextKVMaterializeProfile& p, const
         // packed query_key_value payload: code and scale planes keep the registered arrangement
         // but no longer sit at canonical single-payload offsets.
         if (w.layout != QuantLayout::BlockScaleK16M128x4 || w.scale_dtype != DType::FP8_E4M3FN ||
-            w.group != 16 || w.group_size != 16 || !w.payload ||
+            w.group != 16 || w.group_size != 16 || !w.payload || !w.scales ||
             w.payload_bytes < elements / 2 + elements / 16 + sizeof(float) ||
             !common::operand::aligned(w.scales, 16) ||
-            !std::isfinite(w.weight_scale) || w.weight_scale <= 0.0F)
+            !std::isfinite(w.weight_scale) || w.weight_scale <= 0.0F ||
+            !std::isfinite(1.0F / w.weight_scale))
             throw std::invalid_argument(std::string(kOp) + ": invalid NVFP4 " + name);
-        common::operand::disjoint(common::operand::range(w.qdata, elements / 2, kOp),
-                                  common::operand::range(w.scales, elements / 16, kOp), kOp);
+        const auto backing = common::operand::range(w.payload, w.payload_bytes, kOp);
+        const auto codes   = common::operand::range(w.qdata, elements / 2, kOp);
+        const auto scales  = common::operand::range(w.scales, elements / 16, kOp);
+        if (codes.begin < backing.begin || codes.end > backing.end ||
+            scales.begin < backing.begin || scales.end > backing.end ||
+            common::operand::overlaps(codes, scales))
+            throw std::invalid_argument(std::string(kOp) + ": invalid NVFP4 " + name +
+                                        " plane geometry");
     } else if (w.layout != QuantLayout::RowSplit || w.scale_dtype != DType::FP16 || w.group != 32 ||
                w.group_size != 32 || w.payload_bytes < elements + elements / 16 ||
                !common::operand::aligned(w.scales, 4))
@@ -151,6 +158,45 @@ void validate_cache(const CyclicKVCacheLayerView& cache, std::int32_t batch,
     common::operand::disjoint(k_region, v_region, kOp);
 }
 
+void check_key_scratch_disjoint(
+    const Tensor& key_scratch, std::span<const common::operand::Range> inputs,
+    const std::array<ContextKVMaterializeLayerView, kContextKVMaterializeLayers>& layers) {
+    const auto scratch_range = common::operand::range(key_scratch, kOp);
+    for (const auto input : inputs) common::operand::disjoint(scratch_range, input, kOp);
+    for (const auto& layer : layers) {
+        common::operand::disjoint(
+            scratch_range,
+            common::operand::range(layer.cache.k.records.storage.data,
+                                   layer.cache.k.records.storage.bytes, kOp),
+            kOp);
+        common::operand::disjoint(
+            scratch_range,
+            common::operand::range(layer.cache.v.records.storage.data,
+                                   layer.cache.v.records.storage.bytes, kOp),
+            kOp);
+        common::operand::disjoint(scratch_range,
+                                 common::operand::range(layer.cache.k.records.byte_offsets, kOp),
+                                 kOp);
+        common::operand::disjoint(scratch_range,
+                                 common::operand::range(layer.cache.v.records.byte_offsets, kOp),
+                                 kOp);
+        common::operand::disjoint(scratch_range, common::operand::range(layer.key_norm_weight, kOp),
+                                 kOp);
+        if (layer.key_weight.payload)
+            common::operand::disjoint(
+                scratch_range,
+                common::operand::range(layer.key_weight.payload, layer.key_weight.payload_bytes,
+                                       kOp),
+                kOp);
+        if (layer.value_weight.payload)
+            common::operand::disjoint(
+                scratch_range,
+                common::operand::range(layer.value_weight.payload, layer.value_weight.payload_bytes,
+                                       kOp),
+                kOp);
+    }
+}
+
 } // namespace
 
 std::size_t
@@ -234,15 +280,7 @@ void context_kv_materialize(
         if (selected.key_scratch) {
             key_scratch =
                 allocate_key_scratch(workspace, profile.head_dim * profile.kv_heads, columns);
-            const auto scratch_range = common::operand::range(key_scratch, kOp);
-            for (const auto input : inputs) common::operand::disjoint(scratch_range, input, kOp);
-            for (const auto& layer : selected_layers) {
-                common::operand::disjoint(
-                    scratch_range,
-                    common::operand::range(layer.cache.k.records.storage.data,
-                                           layer.cache.k.records.storage.bytes, kOp),
-                    kOp);
-            }
+            check_key_scratch_disjoint(key_scratch, inputs, selected_layers);
         }
         selected.launch(x, p, c, nullptr, selected_layers, profile, envelope, key_scratch, stream);
     };
@@ -361,15 +399,7 @@ void context_kv_materialize(
         if (selected.key_scratch) {
             key_scratch =
                 allocate_key_scratch(workspace, profile.head_dim * profile.kv_heads, size);
-            const auto scratch_range = common::operand::range(key_scratch, kOp);
-            for (const auto input : inputs) common::operand::disjoint(scratch_range, input, kOp);
-            for (const auto& layer : layers) {
-                common::operand::disjoint(
-                    scratch_range,
-                    common::operand::range(layer.cache.k.records.storage.data,
-                                           layer.cache.k.records.storage.bytes, kOp),
-                    kOp);
-            }
+            check_key_scratch_disjoint(key_scratch, inputs, layers);
         }
         const auto count = static_cast<std::uint32_t>(size);
         selected.launch(x, p, empty_counts, &seq, layers, profile, {count, count}, key_scratch,

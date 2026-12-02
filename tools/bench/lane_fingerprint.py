@@ -248,6 +248,11 @@ def main() -> int:
                 refused.append(f"{launcher} / {name}: {str(record.get('refusal'))[:70]}")
                 print(f"    {name:<14} REFUSED TO SERVE")
                 continue
+            if record.get("capacity_error") or record.get("measure_error"):
+                err = record.get("capacity_error") or record.get("measure_error")
+                refused.append(f"{launcher} / {name}: {str(err)[:70]}")
+                print(f"    {name:<14} FAILED ({err})")
+                continue
             tok = float(record.get("decode_avg") or 0.0)
             acc = acceptance_rate(record)
             spread = (max(record.get("decode_tps") or [0]) - min(record.get("decode_tps") or [0]))

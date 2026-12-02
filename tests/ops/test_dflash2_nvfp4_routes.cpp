@@ -451,9 +451,11 @@ int verify_context_kv(std::int32_t width, std::int32_t batch, std::uint32_t seed
         positions_device.copy_from_host(bad_positions.data(), columns * 4);
         for (auto& buffer : cache_k) { buffer.fill(0x5a); }
         for (auto& buffer : cache_v) { buffer.fill(0x5a); }
+        records.upload();
         cuda_synchronize();
         executable.launch(stream);
         cuda_synchronize(stream);
+        records.copy_back();
         for (int layer = 0; layer < kLayers; ++layer) {
             const auto k_zero = from_device<std::uint16_t>(cache_k[layer].data(), cache_elements());
             const auto v_zero = from_device<std::uint16_t>(cache_v[layer].data(), cache_elements());
@@ -471,6 +473,7 @@ int verify_context_kv(std::int32_t width, std::int32_t batch, std::uint32_t seed
         positions_device.copy_from_host(positions.data(), columns * 4);
         for (auto& buffer : cache_k) { buffer.fill(0x5a); }
         for (auto& buffer : cache_v) { buffer.fill(0x5a); }
+        records.upload();
         cuda_synchronize();
         executable.launch(stream);
         cuda_synchronize(stream);
@@ -479,6 +482,10 @@ int verify_context_kv(std::int32_t width, std::int32_t batch, std::uint32_t seed
     records.copy_back();
 
     int failures = 0;
+    if (!records.guards_intact()) {
+        std::cerr << "context_kv record guards overwritten\n";
+        ++failures;
+    }
     if (workspace.used() != 0 || workspace.peak_used() > std::max<std::size_t>(capacity, 1)) {
         std::cerr << "context_kv workspace invariant failed\n";
         ++failures;
@@ -691,6 +698,7 @@ int verify_context_kv_ragged(const std::vector<std::int32_t>& widths, std::uint3
         executable.instantiate(definition);
         for (auto& buffer : cache_k) { buffer.fill(0x5a); }
         for (auto& buffer : cache_v) { buffer.fill(0x5a); }
+        records.upload();
         cuda_synchronize();
         executable.launch(stream);
         cuda_synchronize(stream);
@@ -698,6 +706,10 @@ int verify_context_kv_ragged(const std::vector<std::int32_t>& widths, std::uint3
     }
     records.copy_back();
     int failures = 0;
+    if (!records.guards_intact()) {
+        std::cerr << "ragged record guards overwritten\n";
+        ++failures;
+    }
     if (workspace.used() != 0 || workspace.peak_used() > std::max<std::size_t>(capacity, 1)) {
         std::cerr << "ragged workspace invariant failed\n";
         ++failures;
@@ -749,6 +761,97 @@ int verify_context_kv_ragged(const std::vector<std::int32_t>& widths, std::uint3
             }
         }
     }
+    return failures;
+}
+
+int verify_context_kv_invalid_nvfp4() {
+    constexpr int kLayers = static_cast<int>(ops::kContextKVMaterializeLayers);
+    std::array<PackedWeight, kLayers> keys;
+    std::array<PackedWeight, kLayers> values;
+    std::array<DeviceBuffer, kLayers> key_device;
+    std::array<DeviceBuffer, kLayers> value_device;
+    std::vector<DeviceBuffer> norm_device(kLayers);
+    std::vector<GuardedDeviceBuffer> cache_k;
+    std::vector<GuardedDeviceBuffer> cache_v;
+    std::vector<Tensor> cache_fields;
+    std::array<ops::ContextKVMaterializeLayerView, kLayers> views;
+    for (int layer = 0; layer < kLayers; ++layer) {
+        keys[layer]         = nvfp4_weight(1024, kHidden, 601U + 2U * layer);
+        values[layer]       = nvfp4_weight(1024, kHidden, 602U + 2U * layer);
+        key_device[layer]   = payload_device(keys[layer].payload);
+        value_device[layer] = payload_device(values[layer].payload);
+        norm_device[layer]  = to_device_bf16(std::vector<float>(128, 1.0F));
+        cache_k.emplace_back(cache_elements() * sizeof(std::uint16_t));
+        cache_v.emplace_back(cache_elements() * sizeof(std::uint16_t));
+        views[layer] = ops::ContextKVMaterializeLayerView{
+            keys[layer].device_weight(key_device[layer].span()),
+            values[layer].device_weight(value_device[layer].span()),
+            Tensor(norm_device[layer].span(), DType::BF16, {128}),
+            {},
+        };
+        cache_fields.emplace_back(cache_k[layer].span(), DType::BF16,
+                                  std::initializer_list<std::int32_t>{128, kCachePadded, 8,
+                                                                      kCacheLanes});
+        cache_fields.emplace_back(cache_v[layer].span(), DType::FP16,
+                                  std::initializer_list<std::int32_t>{128, kCachePadded, 8,
+                                                                      kCacheLanes});
+    }
+    tool::StateRecordFixture records(cache_fields, 3);
+    const std::vector<std::int32_t> slot_indices{0};
+    DeviceBuffer offsets_device = to_device(records.record_offsets(slot_indices));
+    const Tensor offsets_tensor(offsets_device.span(), DType::I64, {1});
+    for (int layer = 0; layer < kLayers; ++layer) {
+        views[layer].cache = {records.field(2U * layer, offsets_tensor),
+                              records.field(2U * layer + 1U, offsets_tensor), 2048U,
+                              static_cast<std::uint32_t>(kCachePadded), 8, 128};
+    }
+    DeviceBuffer context_device   = to_device_bf16(std::vector<float>(kHidden, 0.0F));
+    DeviceBuffer positions_device = to_device_i32(slot_indices);
+    const std::vector<std::int32_t> one_count{1};
+    DeviceBuffer counts_device    = to_device_i32(one_count);
+    GuardedDeviceBuffer scratch(1024);
+    MemoryArena workspace(scratch.span());
+    Tensor context_tensor(context_device.span(), DType::BF16, {kHidden, 1, 1});
+    Tensor positions_tensor(positions_device.span(), DType::I32, {1, 1});
+    Tensor counts_tensor(counts_device.span(), DType::I32, {1});
+
+    int failures            = 0;
+    const auto expect_throw = [&](const char* label, Weight bad_weight,
+                                  std::string_view expected_substr) {
+        auto bad_views        = views;
+        bad_views[0].key_weight = bad_weight;
+        try {
+            ops::context_kv_materialize(context_tensor, positions_tensor, counts_tensor, bad_views,
+                                        kContextProfile, {0U, 1U}, workspace,
+                                        ninfer::test::cuda_environment().default_execution);
+            std::cerr << "expected invalid_argument for " << label << '\n';
+            ++failures;
+        } catch (const std::invalid_argument& error) {
+            if (std::string_view(error.what()).find(expected_substr) == std::string_view::npos) {
+                std::cerr << "wrong invalid_argument message for " << label << ": "
+                          << error.what() << " (expected '" << expected_substr << "')\n";
+                ++failures;
+            }
+        }
+    };
+
+    Weight null_scales  = views[0].key_weight;
+    null_scales.scales  = nullptr;
+    expect_throw("null NVFP4 scales", null_scales, "invalid NVFP4 key weight");
+
+    Weight subnormal_scale       = views[0].key_weight;
+    subnormal_scale.weight_scale = 1.0e-40F;
+    expect_throw("subnormal NVFP4 weight_scale", subnormal_scale, "invalid NVFP4 key weight");
+
+    Weight out_of_bounds_scales      = views[0].key_weight;
+    const std::size_t aligned_shift  = (out_of_bounds_scales.payload_bytes + 15U) & ~std::size_t{15};
+    out_of_bounds_scales.scales =
+        static_cast<const std::byte*>(out_of_bounds_scales.scales) + aligned_shift;
+    expect_throw("out-of-bounds NVFP4 scales", out_of_bounds_scales, "plane geometry");
+
+    Weight overlapping_planes  = views[0].key_weight;
+    overlapping_planes.qdata   = overlapping_planes.scales;
+    expect_throw("overlapping NVFP4 planes", overlapping_planes, "plane geometry");
     return failures;
 }
 
@@ -806,6 +909,7 @@ int main() {
     failures += verify_context_kv_ragged({7, 9, 11}, 911U, true);
     failures += verify_context_kv_ragged({128, 128}, 913U, true);
     failures += verify_context_kv_ragged({130, 140}, 915U, true);
+    failures += verify_context_kv_invalid_nvfp4();
     std::cout << (failures == 0 ? "OK" : "FAIL") << " dflash2 nvfp4 routes\n";
     return failures == 0 ? 0 : 1;
     } catch (const std::exception& error) {
