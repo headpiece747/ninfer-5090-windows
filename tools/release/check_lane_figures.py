@@ -73,13 +73,15 @@ def main() -> int:
                         help="the engine the published table was measured on; a test overrides it")
     parser.add_argument("--require-all-lanes", action=argparse.BooleanOptionalAction, default=None,
                         help="require every published profile in PROFILES to appear in lanes")
+    parser.add_argument("--source-only", action="store_true",
+                        help="verify tracked provenance/table consistency only without hashing ninfer-serve.exe or C:\\AI\\models")
     args = parser.parse_args()
 
     if not args.figures.is_file():
         print(f"    FAIL: {args.figures} does not exist, so no figure has a recorded identity.\n"
               f"          Remedy: run tools/bench/lane_fingerprint.py (about 10 minutes, needs the card)")
         return 2
-    if not args.serve.is_file():
+    if not args.source_only and not args.serve.is_file():
         # A checkout without a build has no figures in play, so there is nothing to verify here. This is
         # deliberately not a pass: nothing was checked, and the message says so.
         print(f"    SKIP: no serving binary at {args.serve} in this checkout, so no figure is in play")
@@ -91,7 +93,7 @@ def main() -> int:
         return 2
 
     recorded_engine = str((payload.get("engine") or {}).get("sha256") or "")
-    current_engine = sha256_of(args.serve)
+    current_engine = recorded_engine if args.source_only else sha256_of(args.serve)
     engine_matches = recorded_engine == current_engine
     published = {profile["file"]: profile for profile in PROFILES}
     lanes = payload.get("lanes") or {}
@@ -121,17 +123,18 @@ def main() -> int:
             stale.append(f"{launcher}: measured with engine {recorded_engine[:12]}, tree has "
                          f"{current_engine[:12]}")
             continue
-        record = entry.get("artifact") or {}
-        artifact = args.models / str(record.get("path", ""))
-        if not artifact.is_file():
-            stale.append(f"{launcher}: its artifact {artifact.name} is gone")
-        else:
-            stat = artifact.stat()
-            if stat.st_size != record.get("bytes"):
-                stale.append(f"{launcher}: artifact size {stat.st_size:,} against recorded "
-                             f"{record.get('bytes')}")
-            elif abs(stat.st_mtime - float(record.get("mtime") or 0.0)) > 1.0:
-                stale.append(f"{launcher}: its artifact was rewritten after the figure was taken")
+        if not args.source_only:
+            record = entry.get("artifact") or {}
+            artifact = args.models / str(record.get("path", ""))
+            if not artifact.is_file():
+                stale.append(f"{launcher}: its artifact {artifact.name} is gone")
+            else:
+                stat = artifact.stat()
+                if stat.st_size != record.get("bytes"):
+                    stale.append(f"{launcher}: artifact size {stat.st_size:,} against recorded "
+                                 f"{record.get('bytes')}")
+                elif abs(stat.st_mtime - float(record.get("mtime") or 0.0)) > 1.0:
+                    stale.append(f"{launcher}: its artifact was rewritten after the figure was taken")
         profile = published.get(launcher)
         if profile is None:
             stale.append(f"{launcher}: not a shipped profile any more")
@@ -173,11 +176,14 @@ def main() -> int:
     # second, a green gate stands over figures measured on a binary the tree no longer builds.
     if not args.table_engine:
         stale.append("the published table has no MEASURED_ENGINE set")
+    elif not recorded_engine:
+        stale.append(f"{args.figures.name} has no engine.sha256 recorded")
     elif args.table_engine != current_engine:
         stale.append(f"the published table was measured on engine {args.table_engine[:12]}, tree has "
                      f"{current_engine[:12]}")
 
-    print(f"    {checked} lane(s) checked against engine {current_engine[:12]}"
+    mode = " (source-only)" if args.source_only else ""
+    print(f"    {checked} lane(s) checked against engine {current_engine[:12]}{mode}"
           f"{'' if engine_matches else ' (CHANGED)'}, measured {payload.get('measured_utc', 'unknown')}")
     if stale:
         print(f"    {len(stale)} figure(s) measured under conditions that no longer hold:")
@@ -186,8 +192,11 @@ def main() -> int:
         print("    Remedy: python tools/bench/lane_fingerprint.py   (about 10 minutes, needs the card),")
         print("            then commit tools/release/lane_figures.json with the table figures it refreshes")
         return 1
-    print("    PASS: every lane's artifact and engine identity match, and the table agrees with the "
-          "fingerprint on its own cell.")
+    if args.source_only:
+        print("    PASS: tracked lane figures, MEASURED_ENGINE, and profiles.PROFILES agree (source-only).")
+    else:
+        print("    PASS: every lane's artifact and engine identity match, and the table agrees with the "
+              "fingerprint on its own cell.")
     return 0
 
 

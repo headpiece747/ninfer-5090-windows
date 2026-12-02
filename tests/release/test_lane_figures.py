@@ -188,3 +188,28 @@ def test_require_all_lanes_fails_on_partial_record(tmp_path: Path) -> None:
     output = (completed.stdout or "") + (completed.stderr or "")
     assert completed.returncode == 1, output
     assert "missing shipped lane" in output
+
+
+def test_source_only_passes_with_stale_or_absent_binary_and_fails_on_table_drift(
+    tmp_path: Path,
+) -> None:
+    figures, serve = fixture(tmp_path)
+    # In --source-only mode, rebuilding ninfer-serve.exe (different bytes or absent) must still PASS
+    # as long as tracked lane_figures.json matches MEASURED_ENGINE and PROFILES.
+    serve.write_bytes(b"rebuilt intermediate binary bytes")
+    table_engine = json.loads(figures.read_text(encoding="utf-8"))["engine"]["sha256"]
+    completed = subprocess.run(
+        [sys.executable, str(GATE), "--figures", str(figures), "--serve", str(tmp_path / "missing.exe"),
+         "--models", str(tmp_path), "--table-engine", table_engine, "--source-only"],
+        capture_output=True, encoding="utf-8", errors="replace", check=False)
+    output = (completed.stdout or "") + (completed.stderr or "")
+    assert completed.returncode == 0, output
+    assert "source-only" in output
+
+    bad = subprocess.run(
+        [sys.executable, str(GATE), "--figures", str(figures), "--serve", str(serve),
+         "--models", str(tmp_path), "--table-engine", "f" * 64, "--source-only"],
+        capture_output=True, encoding="utf-8", errors="replace", check=False)
+    bad_out = (bad.stdout or "") + (bad.stderr or "")
+    assert bad.returncode == 1, bad_out
+    assert "published table was measured on engine" in bad_out

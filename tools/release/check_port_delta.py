@@ -60,11 +60,12 @@ import subprocess
 import sys
 from collections import Counter
 from pathlib import Path
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 REPO = Path(__file__).resolve().parents[2]
 BASELINE = Path(__file__).resolve().parent / "port_delta_baseline.json"
 DEFAULT_UPSTREAM = "upstream/dev"
+VALID_REVIEWS = ("windows", "product", "refactor", "deleted", "unknown")
 
 # Files the port added are its own and carry no merge risk; only these statuses diverge
 # inside a file upstream owns.
@@ -130,6 +131,19 @@ def git(*args: str) -> str:
     return done.stdout
 
 
+def in_merge() -> bool:
+    done = subprocess.run(
+        ["git", "rev-parse", "--verify", "--quiet", "MERGE_HEAD"],
+        cwd=REPO,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+    return done.returncode == 0
+
+
 def collect(against: str) -> list[Entry]:
     # Compared against the WORKING TREE, not HEAD. The pre-commit hook runs before the commit
     # exists, so a HEAD-based diff would miss the divergence that the very commit being guarded is
@@ -145,7 +159,7 @@ def collect(against: str) -> list[Entry]:
     # During a merge the tree is based on MERGE_HEAD, not on HEAD: HEAD is still the port's tip until
     # the merge commit lands, so a HEAD-based base would be stale for exactly the commit this hook is
     # guarding and would read the incoming branch's own files as divergences.
-    based_on = "MERGE_HEAD" if (REPO / ".git" / "MERGE_HEAD").exists() else "HEAD"
+    based_on = "MERGE_HEAD" if in_merge() else "HEAD"
     base = git("merge-base", based_on, against).strip()
     counts: dict[str, tuple[int, int]] = {}
     for line in git("diff", "--numstat", base).splitlines():
@@ -222,13 +236,94 @@ def report(entries: list[Entry], against: str, reviews: dict[str, str]) -> None:
               f"shown is the marker heuristic.")
 
 
-def write_baseline(paths: dict[str, Entry], against: str) -> None:
+def validate_baseline_schema(payload: dict[str, Any]) -> list[str]:
+    """Validate that port_delta_baseline.json uses enum verdicts in `review` and non-empty
+    `reason` strings for reviewed `windows`/`product` entries."""
+    problems: list[str] = []
+    recorded = payload.get("paths")
+    if not isinstance(recorded, dict):
+        return ["baseline `paths` must be a JSON object"]
+    allowed = set(VALID_REVIEWS) | {""}
+    for path, raw_entry in sorted(recorded.items()):
+        if not isinstance(raw_entry, dict):
+            problems.append(f"{path}: entry must be a JSON object")
+            continue
+        review = raw_entry.get("review", "")
+        if not isinstance(review, str) or review not in allowed:
+            problems.append(
+                f"{path}: invalid `review` {str(review)[:40]!r}; expected one of {sorted(VALID_REVIEWS)}"
+            )
+            continue
+        reason = raw_entry.get("reason", "")
+        if review in ("windows", "product") and (not isinstance(reason, str) or not reason.strip()):
+            problems.append(f"{path}: `review` is {review!r} but `reason` is empty")
+    return problems
+
+
+def classify_stale(
+    stale: list[str], anchor_ref: str
+) -> tuple[list[str], list[str]]:
+    """Split stale baseline paths into (converged, dropped).
+
+    If the working tree matches `<anchor_ref>:<path>`, upstream adopted our version without a
+    merge reversion (`converged`). Otherwise the working tree changed relative to `<anchor_ref>`
+    and landed at zero net divergence against the new upstream base (`dropped`).
+    """
+    if not stale:
+        return [], []
+    changed = {
+        line.strip()
+        for line in git("diff", "--name-only", anchor_ref, "--", *stale).splitlines()
+        if line.strip()
+    }
+    converged = [path for path in stale if path not in changed]
+    dropped = [path for path in stale if path in changed]
+    return converged, dropped
+
+
+def write_baseline(
+    paths: dict[str, Entry],
+    against: str,
+    *,
+    lost_since: str | None = None,
+    accept_drops: set[str] | None = None,
+    accept_all_drops: bool = False,
+) -> int:
     # Carry the review forward. `reason` is the field a human writes and `review` is the verdict a
     # review reached; clearing either on every re-record is how a baseline rots: the entry survives,
     # the justification does not.
     previous: dict[str, dict[str, str]] = {}
     if BASELINE.exists():
         previous = json.loads(BASELINE.read_text(encoding="utf-8")).get("paths", {})
+    ref = lost_since or ("HEAD" if in_merge() else None)
+    if ref and not accept_all_drops:
+        stale = sorted(set(previous) - set(paths))
+        _, dropped = classify_stale(stale, ref)
+        protected = [
+            p for p in dropped
+            if previous.get(p, {}).get("review") in ("windows", "product")
+            and p not in (accept_drops or set())
+        ]
+        if protected:
+            print("  REFUSED --write-baseline: merge dropped reviewed port patch(es):")
+            for path in protected:
+                rev = previous.get(path, {}).get("review", "?")
+                print(f"    [{rev}] {path}  (pass --accept-drop {path} if intentional)")
+            return 1
+
+    out_paths: dict[str, dict[str, str]] = {}
+    for path, entry in sorted(paths.items()):
+        prev = previous.get(path, {})
+        record: dict[str, str] = {
+            "status": entry.status,
+            "disposition": entry.disposition,
+            "review": prev.get("review", ""),
+            "reason": prev.get("reason", ""),
+        }
+        if prev.get("evidence"):
+            record["evidence"] = prev["evidence"]
+        out_paths[path] = record
+
     payload = {
         "against": against,
         "recorded": datetime.date.today().isoformat(),
@@ -238,16 +333,15 @@ def write_baseline(paths: dict[str, Entry], against: str) -> None:
             "recording it, and equally when an entry no longer diverges -- a stale entry is "
             "worse than none, because it hides the next real change under an expected one."
         ),
-        "paths": {
-            path: {
-                "status": entry.status,
-                "disposition": entry.disposition,
-                "review": previous.get(path, {}).get("review", ""),
-                "reason": previous.get(path, {}).get("reason", ""),
-            }
-            for path, entry in sorted(paths.items())
-        },
+        "paths": out_paths,
     }
+    schema_errors = validate_baseline_schema(payload)
+    if schema_errors:
+        print("  REFUSED --write-baseline: schema errors in carried-forward baseline:")
+        for err in schema_errors[:20]:
+            print(f"    {err}")
+        return 1
+
     BASELINE.write_text(
         json.dumps(payload, indent=2) + "\n",
         encoding="utf-8",
@@ -257,14 +351,22 @@ def write_baseline(paths: dict[str, Entry], against: str) -> None:
         newline="\n",
     )
     print(f"wrote {BASELINE.relative_to(REPO)}: {len(paths)} entries")
+    return 0
 
 
-def check(paths: dict[str, Entry], against: str) -> int:
+def check(paths: dict[str, Entry], against: str, *, lost_since: str | None = None) -> int:
     if not BASELINE.exists():
         print(f"  FAIL: {BASELINE.name} is missing, so there is nothing to ratchet against")
         return 1
     payload = json.loads(BASELINE.read_text(encoding="utf-8"))
-    recorded: dict[str, object] = payload.get("paths", {})
+    schema_errors = validate_baseline_schema(payload)
+    if schema_errors:
+        print(f"  FAIL: {BASELINE.name} schema violations ({len(schema_errors)}):")
+        for err in schema_errors[:20]:
+            print(f"    {err}")
+        return 1
+
+    recorded: dict[str, dict[str, str]] = payload.get("paths", {})
 
     # The baseline is a statement about one upstream reference. Comparing it against a different one
     # makes every file that reference moved read as the port's divergence -- on 2026-10-05 this
@@ -289,9 +391,24 @@ def check(paths: dict[str, Entry], against: str) -> int:
         print("  Change it under a port-owned file instead, revert it, or record it with a reason:")
         print("    python tools/release/check_port_delta.py --write-baseline")
     if stale:
-        print("  FAIL: baseline entries that no longer diverge -- trim them in this commit:")
-        for path in stale:
-            print(f"    {path}")
+        ref = lost_since or ("HEAD" if in_merge() else None)
+        if ref:
+            converged, dropped = classify_stale(stale, ref)
+            if dropped:
+                old_base = git("merge-base", ref, against).strip()
+                print(f"  FAIL: port divergence silently DROPPED relative to {ref} during merge:")
+                for path in dropped:
+                    rev = recorded[path].get("review") or "?"
+                    print(f"    [DROPPED:{rev}] {path}")
+                    print(f"      inspect lost patch: git diff {old_base[:9]} {ref} -- {path}")
+            if converged:
+                print(f"  INFO: upstream converged on {len(converged)} path(s) (unchanged vs {ref}) -- trim with --write-baseline:")
+                for path in converged:
+                    print(f"    [CONVERGED] {path}")
+        else:
+            print("  FAIL: baseline entries that no longer diverge -- confirm not silently lost, then trim:")
+            for path in stale:
+                print(f"    {path}")
     if grew or stale:
         return 1
     print(f"  port delta unchanged: {len(paths)} upstream-owned paths, all recorded")
@@ -315,10 +432,32 @@ def main() -> int:
         ),
     )
     parser.add_argument("--check", action="store_true", help="ratchet: fail on any change")
+    parser.add_argument("--schema-only", action="store_true",
+                        help="validate baseline JSON schema without needing upstream ref")
+    parser.add_argument("--lost-since", metavar="REF", default=None,
+                        help="compare stale paths against pre-merge REF to separate CONVERGED vs DROPPED")
+    parser.add_argument("--accept-drop", action="append", default=[], metavar="PATH",
+                        help="explicitly allow --write-baseline to drop a reverted windows/product path")
+    parser.add_argument("--accept-all-drops", action="store_true",
+                        help="explicitly allow --write-baseline to drop all reverted windows/product paths")
     parser.add_argument(
         "--write-baseline", action="store_true", help="re-record the baseline after a review"
     )
     args = parser.parse_args()
+
+    if args.schema_only:
+        if not BASELINE.exists():
+            print(f"  FAIL: {BASELINE.name} is missing")
+            return 1
+        payload = json.loads(BASELINE.read_text(encoding="utf-8"))
+        errors = validate_baseline_schema(payload)
+        if errors:
+            print(f"  FAIL: {BASELINE.name} schema violations ({len(errors)}):")
+            for err in errors[:20]:
+                print(f"    {err}")
+            return 1
+        print(f"  baseline schema ok: {len(payload.get('paths', {}))} entries")
+        return 0
 
     if args.path is not None:
         recorded_paths = (json.loads(BASELINE.read_text(encoding="utf-8")).get("paths", {})
@@ -341,9 +480,8 @@ def main() -> int:
     # entire divergence as vanished -- the ratchet's own alarm -- so this says why and stops instead.
     # Found by the v1.2.0 cut, which failed here while its tree was clean and byte-identical to dev's;
     # the first fix returned an empty delta, which the ratchet read as exactly that alarm.
-    merge_head = REPO / ".git" / "MERGE_HEAD"
     probe = subprocess.run(
-        ["git", "merge-base", "MERGE_HEAD" if merge_head.exists() else "HEAD", args.against],
+        ["git", "merge-base", "MERGE_HEAD" if in_merge() else "HEAD", args.against],
         cwd=REPO, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False,
     )
     if probe.returncode != 0:
@@ -354,11 +492,20 @@ def main() -> int:
     entries = collect(args.against)
     paths = divergences(entries)
 
+    if (args.accept_drop or args.accept_all_drops) and not args.write_baseline:
+        print("  FAIL: --accept-drop / --accept-all-drops require --write-baseline")
+        return 1
+
     if args.write_baseline:
-        write_baseline(paths, args.against)
-        return 0
-    if args.check:
-        return check(paths, args.against)
+        return write_baseline(
+            paths,
+            args.against,
+            lost_since=args.lost_since,
+            accept_drops=set(args.accept_drop),
+            accept_all_drops=args.accept_all_drops,
+        )
+    if args.check or args.lost_since:
+        return check(paths, args.against, lost_since=args.lost_since)
 
     recorded: dict[str, dict[str, str]] = {}
     if BASELINE.exists():

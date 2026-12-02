@@ -4,10 +4,10 @@ Issues found while working on this port, each written up with a reproduction and
 evidence so it can be filed as-is. **None has been posted.** They are drafts, and posting them is
 an outbound action rather than a code change.
 
-**Pulling an upstream release?** Read [`fork-divergence.md`](fork-divergence.md) first. It records
-which of our changes touch files upstream also owns, and which are Windows-permanent and cannot
-conflict. `dev` is aligned with `upstream/dev`, so the only risk is
-recognising our own patches when upstream edits the same shared logic.
+**Pulling an upstream release?** Follow the four-stage merge workflow in
+[`fork-divergence.md`](fork-divergence.md) and run `tools/release/check_upstream_merge.py` before
+merging. That guide and `tools/release/port_delta_baseline.json` track upstream-owned port changes
+so upstream edits to shared logic are caught before conflicts or silent drops happen.
 
 ## The removed record
 
@@ -26,11 +26,10 @@ The tag is at `f8bbc3fd^` = `4315b6e0`, the last commit that had all 68. Do not 
 
 **The ratchet cannot see a file a merge made identical to upstream.** On 2026-10-17 a 45-commit
 merge reverted nine reviewed files, and `check_port_delta.py --check` reported them as
-"stale -- trim them" -- the gate's advice would have erased the evidence of the loss, because a
-file at zero net divergence is invisible to it. The merge base of that merge was `919721877`, not
-`438ae67c`; `merge-base HEAD upstream/dev` is only the post-merge tip. Compare against the merge
-base of the two parents, or tag the pre-merge state (`pre-merge-<sha>`) so `git diff
-pre-merge-<sha> <merge> -- <path>` answers per path what the merge took.
+"stale" because a file at zero net divergence disappears from the forward diff. Use
+`tools/release/check_port_delta.py --check --lost-since pre-merge-<sha>` (and `check_upstream_merge.py`) to
+classify zero-delta paths as `CONVERGED` vs `DROPPED` against the pre-merge anchor before writing
+the baseline.
 
 | Report | Target | What it is | Strength |
 | --- | --- | --- | --- |

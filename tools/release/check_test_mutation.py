@@ -42,11 +42,14 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from check_test_baseline import find_ctest  # noqa: E402
+
 MANIFEST = Path("tests/ops/mutations.json")
-CTEST = Path(
+CTEST = Path(find_ctest() or (
     "C:/Program Files/Microsoft Visual Studio/18/Community/Common7/IDE/CommonExtensions"
     "/Microsoft/CMake/CMake/bin/ctest.exe"
-)
+))
 SCHEMA = 1
 # ctest's own vocabulary, kept local so a typo in the manifest is a gate failure rather than a
 # silently empty selection that exits 0 and reads as a pass.

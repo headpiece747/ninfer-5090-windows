@@ -127,6 +127,7 @@ Read the authority relevant to the current decision; this is not a mandatory rea
 | Op contracts, implementation ownership, numerical/performance qualification | `docs/maintainer/op-development.md` |
 | The shipped lanes: artifact, route, draft number, KV dtype, context | `tools/release/profiles.py` |
 | Test/benchmark commands and published performance | `tests/README.md`, `bench/README.md`, `docs/performance.md` |
+| Pulling and reconciling upstream merges | `docs/upstream-reports/fork-divergence.md`; `tools/release/port_delta_baseline.json` |
 | In-tree C++ interface | `include/ninfer/engine.h`, `include/ninfer/types.h` |
 
 ## Windows port
@@ -158,8 +159,12 @@ Read the hook as the authority on what it runs; a count of its gates in prose go
 | Situation | Tool |
 |---|---|
 | a C++ or upstream change reaching the suite | `tools/scripts/test_v3.cmd`, then `tools/release/check_test_baseline.py` **with `NINFER_TEST_ARTIFACT` set** — without it the real-model tests skip and the gate fails on missing coverage rather than on a regression |
+| full local verification after a merge or fix wave | `tools/scripts/verify_merge.cmd` **with `NINFER_TEST_ARTIFACT` set** — builds `build/` + `build-test/`, runs `test_v3.cmd`, `check_test_baseline.py`, host ASan + device memcheck subsets, and `check_lane_figures.py --serve build\apps\ninfer-serve.exe` |
+| pre-merge contact surface, MSVC/WDDM/subprocess hazards, or CTest diffs | `tools/release/check_upstream_merge.py` (pass `--strict` once `MERGE_HEAD` is open) |
+| checking whether a merge silently dropped port patches or validating baseline format | `tools/release/check_port_delta.py --check --lost-since <pre-merge-tag>` (separates `CONVERGED` from `DROPPED`; `--schema-only` checks baseline integrity without `upstream/dev`) |
+| lane provenance vs binary fingerprint checks | `.githooks/pre-commit` enforces `check_lane_figures.py --source-only`; `verify_merge.cmd` reports binary-hash changes with Stage 4 `[NEXT]` commands; hard release enforcement runs in `tools/release/package_release.py` and `.githooks/pre-push` (`main`) after running `tools/bench/lane_fingerprint.py` + `fold_lane_figures.py --apply` + `fold_doc_figures.py --apply` + `make_launchers_v3.py` once at wave end |
 | anything order- or state-dependent | the suite recipe passes `--schedule-random`; run it twice before believing a fixed order |
-| a device-side memory, race or synchronisation question | `tools/scripts/test_v3_compute_sanitizer.cmd` — memcheck on a small subset, and `racecheck`/`initcheck`/`synccheck` are the wider set |
+| a device-side memory, race or synchronisation question | `tools/scripts/test_v3_compute_sanitizer.cmd` — `memcheck` on a five-test subset; invoke `compute-sanitizer --tool racecheck|initcheck|synccheck` directly for wider sync/init coverage |
 | a host-side lifetime question | `tools/scripts/test_v3_asan.cmd` — ASan cannot instrument device code, which is why the two recipes are separate |
 | a check that passes here and fails in CI | `tools/scripts/verify_as_ci.cmd` **first**, before forming any hypothesis |
 | a change to a workflow file | **dispatch it** — the runner's shell is part of the change, and a `run:` block on Windows is PowerShell, so cmd syntax needs `shell: cmd` |
@@ -300,7 +305,11 @@ Each is a rule, not a story. The parenthetical is the failure that produced it.
 33. One branch, one worktree, one checkout. Work lands on `dev`; `main` is only ever a squashed
     release cut. Three remotes exist and only `upstream` (`Neroued/ninfer`) is upstream; ask of each
     branch by name, because "nothing returned" is how both mistakes happened.
-34. Integrate upstream by merging into `dev`, never by parking commits on a tracking branch.
+34. Integrate upstream by merging into `dev` following `docs/upstream-reports/fork-divergence.md`,
+    never by parking commits on a tracking branch: run `check_upstream_merge.py` and tag
+    `pre-merge-<short-sha>` before merging so `--lost-since` catches silent drops, and run
+    `lane_fingerprint.py` plus the `fold_*` updates **once** after all C++ fixes settle rather
+    than mid-wave.
 35. Publish every version you build, in order, or do not build it — a gap in the release list reads as
     a withdrawn release. Tag a release while on the release branch: `git tag -f` tags HEAD.
 36. Check before you package, not after. A package built before its review has to be re-cut and

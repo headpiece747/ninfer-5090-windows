@@ -24,5 +24,15 @@ fi
 if git rev-parse --verify --quiet upstream/dev >/dev/null; then
     "$PY" tools/release/check_port_delta.py --check
 else
-    echo "pre-push: SKIPPED port delta -- upstream/dev is not a local ref (run: git fetch upstream)"
+    echo "pre-push: upstream/dev absent; checking baseline schema only"
+    "$PY" tools/release/check_port_delta.py --schema-only
 fi
+
+while read -r _local_ref _local_sha remote_ref _remote_sha; do
+    if [ "$remote_ref" = "refs/heads/main" ]; then
+        echo "pre-push: verifying release branch provenance before pushing to main"
+        "$PY" tools/release/check_profile_consistency.py
+        "$PY" tools/release/check_lane_figures.py
+        break
+    fi
+done

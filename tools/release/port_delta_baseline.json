@@ -114,8 +114,9 @@
     "bench/cpu/execution_bench.cpp": {
       "status": "M",
       "disposition": "windows",
-      "review": "Windows portability, not independently reviewed; evidence is the build in both trees, the QSA test suite, and the gate chain",
-      "reason": "Windows necessity: upstream's bench reads process CPU time through <sys/resource.h> and getrusage(), which MSVC does not have; the Windows path reads the same quantity through GetProcessTimes (100-ns user+kernel ticks, divided by 10 for microseconds). Checked by the bench building and by the two paths returning the same units."
+      "review": "windows",
+      "reason": "Windows necessity: upstream's bench reads process CPU time through <sys/resource.h> and getrusage(), which MSVC does not have; the Windows path reads the same quantity through GetProcessTimes (100-ns user+kernel ticks, divided by 10 for microseconds). Checked by the bench building and by the two paths returning the same units.",
+      "evidence": "Windows portability, not independently reviewed; evidence is the build in both trees, the QSA test suite, and the gate chain"
     },
     "bench/fixtures/ttft/manifest.json": {
       "status": "M",
@@ -288,20 +289,23 @@
     "eval/configs/capability-suite.yaml": {
       "status": "M",
       "disposition": "windows",
-      "review": "a document correction, not independently reviewed; evidence is the build in both trees, the affected tests and the gate chain -- specifically check_doc_links and check_doc_citations, which fail on a link or a citation that does not resolve",
-      "reason": "Port addition: the code suite's smoke pair, humaneval_smoke and live_code_bench_smoke. The capability set covered math, science, tool-calling and retrieval while the product's workload is coding, and EvalScope already carries the benchmarks, so the gap was the configuration rather than the framework. The added block's own comment says the same thing."
+      "review": "product",
+      "reason": "Port addition: the code suite's smoke pair, humaneval_smoke and live_code_bench_smoke. The capability set covered math, science, tool-calling and retrieval while the product's workload is coding, and EvalScope already carries the benchmarks, so the gap was the configuration rather than the framework. The added block's own comment says the same thing.",
+      "evidence": "a document correction, not independently reviewed; evidence is the build in both trees, the affected tests and the gate chain -- specifically check_doc_links and check_doc_citations, which fail on a link or a citation that does not resolve"
     },
     "eval/run_qwen3_8_27b_nvfp4_gpqa_budgets.sh": {
       "status": "D",
       "disposition": "deleted",
-      "review": "a document correction, not independently reviewed; evidence is the build in both trees, the affected tests and the gate chain -- specifically check_doc_links and check_doc_citations, which fail on a link or a citation that does not resolve",
-      "reason": "Port deletion: POSIX-only for the same reason as its siblings, and it needs the retired nvfp4 image, which this port does not ship. Its campaign is recorded in `eval/README.md` and its protocol in `eval/configs/qwen3_8_27b_nvfp4_gpqa_budgets.yaml`, which the Windows runner `eval/run_qwen3_8_27b_quasar_gpqa_budgets.ps1` still reads."
+      "review": "deleted",
+      "reason": "Port deletion: POSIX-only for the same reason as its siblings, and it needs the retired nvfp4 image, which this port does not ship. Its campaign is recorded in `eval/README.md` and its protocol in `eval/configs/qwen3_8_27b_nvfp4_gpqa_budgets.yaml`, which the Windows runner `eval/run_qwen3_8_27b_quasar_gpqa_budgets.ps1` still reads.",
+      "evidence": "a document correction, not independently reviewed; evidence is the build in both trees, the affected tests and the gate chain -- specifically check_doc_links and check_doc_citations, which fail on a link or a citation that does not resolve"
     },
     "eval/run_qwen3_8_27b_reasoning.sh": {
       "status": "D",
       "disposition": "deleted",
-      "review": "a document correction, not independently reviewed; evidence is the build in both trees, the affected tests and the gate chain -- specifically check_doc_links and check_doc_citations, which fail on a link or a citation that does not resolve",
-      "reason": "Port deletion: the harness is POSIX-only -- it calls `eval/.venv/bin/python`, and this port's `eval/.venv` is a Windows environment with `Scripts\\` and no `bin\\` -- and it needs the `groupwise-int` peer artifact of the artifact reference's section 13, which exists nowhere on this machine. Its campaign is recorded: the protocol in `eval/configs/qwen3_8_27b_groupwise_reasoning.yaml` and the published table in `eval/README.md`."
+      "review": "deleted",
+      "reason": "Port deletion: the harness is POSIX-only -- it calls `eval/.venv/bin/python`, and this port's `eval/.venv` is a Windows environment with `Scripts\\` and no `bin\\` -- and it needs the `groupwise-int` peer artifact of the artifact reference's section 13, which exists nowhere on this machine. Its campaign is recorded: the protocol in `eval/configs/qwen3_8_27b_groupwise_reasoning.yaml` and the published table in `eval/README.md`.",
+      "evidence": "a document correction, not independently reviewed; evidence is the build in both trees, the affected tests and the gate chain -- specifically check_doc_links and check_doc_citations, which fail on a link or a citation that does not resolve"
     },
     "examples/cli/README.md": {
       "status": "M",
@@ -348,14 +352,16 @@
     "include/ninfer/ops/kv_cache_append.h": {
       "status": "M",
       "disposition": "unknown",
-      "review": "not independently reviewed; evidence is the build in both trees, the affected tests and the gate chain",
-      "reason": "Port change: the single-sequence kv_cache_append validates T against the layer's logical capacity but does not read the device positions it indexes the block table with, while its prefix sibling documents that bound as a caller guarantee. The bound is documented on this declaration in the same terms, because enforcing it would need a device-to-host copy on a hot op's path. Found by the c-review detect pass."
+      "review": "product",
+      "reason": "Port change: the single-sequence kv_cache_append validates T against the layer's logical capacity but does not read the device positions it indexes the block table with, while its prefix sibling documents that bound as a caller guarantee. The bound is documented on this declaration in the same terms, because enforcing it would need a device-to-host copy on a hot op's path. Found by the c-review detect pass.",
+      "evidence": "not independently reviewed; evidence is the build in both trees, the affected tests and the gate chain"
     },
     "include/ninfer/ops/linear_split.h": {
       "status": "M",
       "disposition": "unknown",
-      "review": "the port's NVFP4 drafter geometry documented in upstream's contract, not independently reviewed; evidence is the build in both trees, the affected tests and the gate chain -- and by tests/ops/test_dflash2_nvfp4_routes.cpp, which exercises that route",
-      "reason": "Port feature: the port registers one NVFP4 drafter geometry upstream does not carry (the BlockScaleK16M128x4 [6144,5120] parent writing q/k/v), so upstream's contract gains the paragraph that documents it. Checked by linear/split's nvfp4/shapes/n6144_k5120 and by tests/ops/test_dflash2_nvfp4_routes.cpp."
+      "review": "product",
+      "reason": "Port feature: the port registers one NVFP4 drafter geometry upstream does not carry (the BlockScaleK16M128x4 [6144,5120] parent writing q/k/v), so upstream's contract gains the paragraph that documents it. Checked by linear/split's nvfp4/shapes/n6144_k5120 and by tests/ops/test_dflash2_nvfp4_routes.cpp.",
+      "evidence": "the port's NVFP4 drafter geometry documented in upstream's contract, not independently reviewed; evidence is the build in both trees, the affected tests and the gate chain -- and by tests/ops/test_dflash2_nvfp4_routes.cpp, which exercises that route"
     },
     "include/ninfer/ops/linear_swiglu.h": {
       "status": "M",
@@ -528,26 +534,30 @@
     "src/artifact/schema.cpp": {
       "status": "M",
       "disposition": "windows",
-      "review": "artifact framing/binding, not independently reviewed; evidence is the build in both trees, the affected tests and the gate chain -- the artifact contract tests and a real artifact where semantics require it",
-      "reason": "Windows necessity, and a trust-boundary fix: a continuation filename in an artifact's JSON could be drive-relative (C:foo), which the sibling-name check did not reject -- it tested '.', '..', '/' and a backslash but not a Windows root-name -- so for an artifact not on the named drive CreateFileW resolved it against the process's per-drive current directory, outside the artifact's directory. Measured with a compiled probe: joining a root-name continuation onto a directory on another drive yields the continuation itself, and is_absolute() is false. The check now rejects a two-character prefix whose second character is a colon. Found by the c-review detect pass."
+      "review": "product",
+      "reason": "Windows necessity, and a trust-boundary fix: a continuation filename in an artifact's JSON could be drive-relative (C:foo), which the sibling-name check did not reject -- it tested '.', '..', '/' and a backslash but not a Windows root-name -- so for an artifact not on the named drive CreateFileW resolved it against the process's per-drive current directory, outside the artifact's directory. Measured with a compiled probe: joining a root-name continuation onto a directory on another drive yields the continuation itself, and is_absolute() is false. The check now rejects a two-character prefix whose second character is a colon. Found by the c-review detect pass.",
+      "evidence": "artifact framing/binding, not independently reviewed; evidence is the build in both trees, the affected tests and the gate chain -- the artifact contract tests and a real artifact where semantics require it"
     },
     "src/core/CMakeLists.txt": {
       "status": "M",
       "disposition": "windows",
-      "review": "Windows portability, not independently reviewed; evidence is the build in both trees, the QSA test suite, and the gate chain",
-      "reason": "Windows necessity: upstream gates the CPU execution layer to Linux x86-64 with a FATAL_ERROR. The port supplies a native Windows implementation (cpu/system_windows.cpp), so the guard widens to Windows x86-64 and the hwloc link is Linux-only. Checked by ninfer_cpu_system_test, ninfer_cpu_task_pool_test and ninfer_cpu_executor_test, which pass on Windows."
+      "review": "windows",
+      "reason": "Windows necessity: upstream gates the CPU execution layer to Linux x86-64 with a FATAL_ERROR. The port supplies a native Windows implementation (cpu/system_windows.cpp), so the guard widens to Windows x86-64 and the hwloc link is Linux-only. Checked by ninfer_cpu_system_test, ninfer_cpu_task_pool_test and ninfer_cpu_executor_test, which pass on Windows.",
+      "evidence": "Windows portability, not independently reviewed; evidence is the build in both trees, the QSA test suite, and the gate chain"
     },
     "src/core/cpu/system.cpp": {
       "status": "M",
       "disposition": "windows",
-      "review": "cpp-cuda-review + the ASan subset (three host tests, clean) + the three CPU tests. Verified: the Windows affinity path flattens (group, index) the same way core/cpu/system.h numbers CpuAffinity, and the platform-independent half is a .inc body included by whichever platform file is compiled rather than a header.",
-      "reason": "Windows necessity: the platform-independent half of this file (affinity validation, worker ordering, feature masking, worker startup) moved to cpu/system_portable.inc, which the port's system_windows.cpp includes. A definition in a header is emitted only by the TUs that use it, and this library's other TUs call these without instantiating them, so it is a .inc body included by whichever platform file is compiled rather than a header."
+      "review": "windows",
+      "reason": "Windows necessity: the platform-independent half of this file (affinity validation, worker ordering, feature masking, worker startup) moved to cpu/system_portable.inc, which the port's system_windows.cpp includes. A definition in a header is emitted only by the TUs that use it, and this library's other TUs call these without instantiating them, so it is a .inc body included by whichever platform file is compiled rather than a header.",
+      "evidence": "cpp-cuda-review + the ASan subset (three host tests, clean) + the three CPU tests. Verified: the Windows affinity path flattens (group, index) the same way core/cpu/system.h numbers CpuAffinity, and the platform-independent half is a .inc body included by whichever platform file is compiled rather than a header."
     },
     "src/core/cyclic_kv_cache.cpp": {
       "status": "M",
       "disposition": "unknown",
-      "review": "Windows portability, not independently reviewed; evidence is the build in both trees, the QSA test suite, and the gate chain",
-      "reason": "Windows necessity: adds <string> for std::to_string, which libstdc++ provides transitively through another header and MSVC does not (C2039). Same class as the <span> include the previous merge added to generation_service.h."
+      "review": "windows",
+      "reason": "Windows necessity: adds <string> for std::to_string, which libstdc++ provides transitively through another header and MSVC does not (C2039). Same class as the <span> include the previous merge added to generation_service.h.",
+      "evidence": "Windows portability, not independently reviewed; evidence is the build in both trees, the QSA test suite, and the gate chain"
     },
     "src/core/decode_graph.cpp": {
       "status": "M",
@@ -822,20 +832,23 @@
     "src/ops/dynamic_grouped_conv/add/add.cpp": {
       "status": "M",
       "disposition": "unknown",
-      "review": "cpp-cuda-review. Both non-overlap checks now size the projection by its own format: the Q8/BF16 byte arithmetic put an NVFP4 parent's extent in the wrong place and reported an overlap that was not there. The NVFP4 payload contract belongs to the Linear route that materializes it.",
-      "reason": "Port feature: dispatches the port's NVFP4 route before the dense one, selected from the projection's own format, and that route materializes through the generic A16 Linear. Checked by tests/ops/test_dflash2_nvfp4_routes.cpp's conv sections."
+      "review": "product",
+      "reason": "Port feature: dispatches the port's NVFP4 route before the dense one, selected from the projection's own format, and that route materializes through the generic A16 Linear. Checked by tests/ops/test_dflash2_nvfp4_routes.cpp's conv sections.",
+      "evidence": "cpp-cuda-review. Both non-overlap checks now size the projection by its own format: the Q8/BF16 byte arithmetic put an NVFP4 parent's extent in the wrong place and reported an overlap that was not there. The NVFP4 payload contract belongs to the Linear route that materializes it."
     },
     "src/ops/dynamic_grouped_conv/operands.cpp": {
       "status": "M",
       "disposition": "unknown",
-      "review": "cpp-cuda-review. Both non-overlap checks now size the projection by its own format: the Q8/BF16 byte arithmetic put an NVFP4 parent's extent in the wrong place and reported an overlap that was not there. The NVFP4 payload contract belongs to the Linear route that materializes it.",
-      "reason": "Port feature: two changes: the NVFP4 parent's geometry is admitted (the payload contract belongs to the Linear route that materializes it), and both non-overlap checks size the projection by its own format -- the Q8/BF16 byte arithmetic put an NVFP4 parent's extent in the wrong place and reported an overlap that was not there."
+      "review": "product",
+      "reason": "Port feature: two changes: the NVFP4 parent's geometry is admitted (the payload contract belongs to the Linear route that materializes it), and both non-overlap checks size the projection by its own format -- the Q8/BF16 byte arithmetic put an NVFP4 parent's extent in the wrong place and reported an overlap that was not there.",
+      "evidence": "cpp-cuda-review. Both non-overlap checks now size the projection by its own format: the Q8/BF16 byte arithmetic put an NVFP4 parent's extent in the wrong place and reported an overlap that was not there. The NVFP4 payload contract belongs to the Linear route that materializes it."
     },
     "src/ops/dynamic_grouped_conv/prepare/prepare.cpp": {
       "status": "M",
       "disposition": "unknown",
-      "review": "cpp-cuda-review. Both non-overlap checks now size the projection by its own format: the Q8/BF16 byte arithmetic put an NVFP4 parent's extent in the wrong place and reported an overlap that was not there. The NVFP4 payload contract belongs to the Linear route that materializes it.",
-      "reason": "Port feature: the same format dispatch for rmsnorm_dynamic_grouped_conv_prepare."
+      "review": "product",
+      "reason": "Port feature: the same format dispatch for rmsnorm_dynamic_grouped_conv_prepare.",
+      "evidence": "cpp-cuda-review. Both non-overlap checks now size the projection by its own format: the Q8/BF16 byte arithmetic put an NVFP4 parent's extent in the wrong place and reported an overlap that was not there. The NVFP4 payload contract belongs to the Linear route that materializes it."
     },
     "src/ops/dynamic_grouped_conv/sources.cmake": {
       "status": "M",
@@ -882,20 +895,23 @@
     "src/ops/kv_cache/context_materialize/dispatch.cu": {
       "status": "M",
       "disposition": "unknown",
-      "review": "cpp-cuda-review + the FP64 oracle. Verified: the NVFP4 divisors are written where the device views are built and read where the group scales decode; kLayers is derived from kContextKVMaterializeLayers so the loop bound cannot disagree with the array it writes; the key-post kernel has internal linkage. This is where the >256-column regression was found: the staging swizzle substituted by this merge was not the one the kernel was written against. The oracle now passes at every width including 257/512 with the port's own tile.",
-      "reason": "the port's NVFP4 implementation family is selected from the layer weights' format rather than from the column count, because the two families are exclusive per call; the dense selector keeps upstream's signature. Also carries the two inverse-divisor fields into the device views. Checked by tests/ops/kv_cache/context_kv_materialize.cpp and the dflash2 route test."
+      "review": "product",
+      "reason": "the port's NVFP4 implementation family is selected from the layer weights' format rather than from the column count, because the two families are exclusive per call; the dense selector keeps upstream's signature. Also carries the two inverse-divisor fields into the device views. Checked by tests/ops/kv_cache/context_kv_materialize.cpp and the dflash2 route test.",
+      "evidence": "cpp-cuda-review + the FP64 oracle. Verified: the NVFP4 divisors are written where the device views are built and read where the group scales decode; kLayers is derived from kContextKVMaterializeLayers so the loop bound cannot disagree with the array it writes; the key-post kernel has internal linkage. This is where the >256-column regression was found: the staging swizzle substituted by this merge was not the one the kernel was written against. The oracle now passes at every width including 257/512 with the port's own tile."
     },
     "src/ops/kv_cache/context_materialize/dispatch.h": {
       "status": "M",
       "disposition": "unknown",
-      "review": "cpp-cuda-review + the FP64 oracle. Verified: the NVFP4 divisors are written where the device views are built and read where the group scales decode; kLayers is derived from kContextKVMaterializeLayers so the loop bound cannot disagree with the array it writes; the key-post kernel has internal linkage. This is where the >256-column regression was found: the staging swizzle substituted by this merge was not the one the kernel was written against. The oracle now passes at every width including 257/512 with the port's own tile.",
-      "reason": "declares select_context_kv_materialize_nvfp4 beside upstream's selector."
+      "review": "product",
+      "reason": "declares select_context_kv_materialize_nvfp4 beside upstream's selector.",
+      "evidence": "cpp-cuda-review + the FP64 oracle. Verified: the NVFP4 divisors are written where the device views are built and read where the group scales decode; kLayers is derived from kContextKVMaterializeLayers so the loop bound cannot disagree with the array it writes; the key-post kernel has internal linkage. This is where the >256-column regression was found: the staging swizzle substituted by this merge was not the one the kernel was written against. The oracle now passes at every width including 257/512 with the port's own tile."
     },
     "src/ops/kv_cache/context_materialize/epilogue.cuh": {
       "status": "M",
       "disposition": "unknown",
-      "review": "cpp-cuda-review + the FP64 oracle. Verified: the NVFP4 divisors are written where the device views are built and read where the group scales decode; kLayers is derived from kContextKVMaterializeLayers so the loop bound cannot disagree with the array it writes; the key-post kernel has internal linkage. This is where the >256-column regression was found: the staging swizzle substituted by this merge was not the one the kernel was written against. The oracle now passes at every width including 257/512 with the port's own tile.",
-      "reason": "two additions the port's NVFP4 route needs: DeviceLayerView's inverse-divisor fields (an NVFP4 parent's stored divisor is not in its captured scales) and make_device_layers, which both families now share instead of each building the views. The key-post kernel also gains internal linkage, because a __global__ with external linkage in a header is a duplicate device symbol once a second TU includes it -- nvlink reported it by name."
+      "review": "product",
+      "reason": "two additions the port's NVFP4 route needs: DeviceLayerView's inverse-divisor fields (an NVFP4 parent's stored divisor is not in its captured scales) and make_device_layers, which both families now share instead of each building the views. The key-post kernel also gains internal linkage, because a __global__ with external linkage in a header is a duplicate device symbol once a second TU includes it -- nvlink reported it by name.",
+      "evidence": "cpp-cuda-review + the FP64 oracle. Verified: the NVFP4 divisors are written where the device views are built and read where the group scales decode; kLayers is derived from kContextKVMaterializeLayers so the loop bound cannot disagree with the array it writes; the key-post kernel has internal linkage. This is where the >256-column regression was found: the staging swizzle substituted by this merge was not the one the kernel was written against. The oracle now passes at every width including 257/512 with the port's own tile."
     },
     "src/ops/kv_cache/context_materialize/sources.cmake": {
       "status": "M",
@@ -906,20 +922,23 @@
     "src/ops/linear/add/fp8/shapes/n5120_k17408.cu": {
       "status": "M",
       "disposition": "unknown",
-      "review": "cpp-cuda-review + check_fp8_band_ladders (10 files, 0 divergences, self-test catches 3). The band ladders name their bounds once so the ladder and the capacity function cannot disagree; M32N32Deep carries its measured figure and configuration.",
-      "reason": "Port feature: the port's band ladder, with its bounds named once so the ladder and the capacity function cannot disagree (docs/maintainer/fp8-ungated-bands.md; the AGENTS.md rule earned by `tokens > 512 && tokens <= 384`). Upstream split the port's K-templated file into this and n5120_k6144.cu, which is why each is a separate entry now."
+      "review": "product",
+      "reason": "Port feature: the port's band ladder, with its bounds named once so the ladder and the capacity function cannot disagree (docs/maintainer/fp8-ungated-bands.md; the AGENTS.md rule earned by `tokens > 512 && tokens <= 384`). Upstream split the port's K-templated file into this and n5120_k6144.cu, which is why each is a separate entry now.",
+      "evidence": "cpp-cuda-review + check_fp8_band_ladders (10 files, 0 divergences, self-test catches 3). The band ladders name their bounds once so the ladder and the capacity function cannot disagree; M32N32Deep carries its measured figure and configuration."
     },
     "src/ops/linear/add/fp8/shapes/n5120_k6144.cu": {
       "status": "M",
       "disposition": "unknown",
-      "review": "cpp-cuda-review + check_fp8_band_ladders (10 files, 0 divergences, self-test catches 3). The band ladders name their bounds once so the ladder and the capacity function cannot disagree; M32N32Deep carries its measured figure and configuration.",
-      "reason": "Port feature: the K=6144 half of the same ladder, and the smallest of the two: upstream's file held both K's in one function."
+      "review": "product",
+      "reason": "Port feature: the K=6144 half of the same ladder, and the smallest of the two: upstream's file held both K's in one function.",
+      "evidence": "cpp-cuda-review + check_fp8_band_ladders (10 files, 0 divergences, self-test catches 3). The band ladders name their bounds once so the ladder and the capacity function cannot disagree; M32N32Deep carries its measured figure and configuration."
     },
     "src/ops/linear/add/nvfp4/shapes/n5120_k17408.cu": {
       "status": "M",
       "disposition": "unknown",
-      "review": "cpp-cuda-review + check_fp8_band_ladders (10 files, 0 divergences, self-test catches 3). The band ladders name their bounds once so the ladder and the capacity function cannot disagree; M32N32Deep carries its measured figure and configuration.",
-      "reason": "Port feature: the M32N32Deep tile for the [5120,17408] down projection at tokens <= 32, measured on this route at median of 20 two interleaved rounds: T=8 42.37 -> 38.27 us and T=12..32 44.38 -> 39.7..40.3 us. The comment in the file carries the figure and its configuration."
+      "review": "product",
+      "reason": "Port feature: the M32N32Deep tile for the [5120,17408] down projection at tokens <= 32, measured on this route at median of 20 two interleaved rounds: T=8 42.37 -> 38.27 us and T=12..32 44.38 -> 39.7..40.3 us. The comment in the file carries the figure and its configuration.",
+      "evidence": "cpp-cuda-review + check_fp8_band_ladders (10 files, 0 divergences, self-test catches 3). The band ladders name their bounds once so the ladder and the capacity function cannot disagree; M32N32Deep carries its measured figure and configuration."
     },
     "src/ops/linear/common/epilogue.cuh": {
       "status": "M",
@@ -1116,14 +1135,16 @@
     "src/ops/linear/split/dispatch.cpp": {
       "status": "M",
       "disposition": "unknown",
-      "review": "cpp-cuda-review + check_fp8_band_ladders (10 files, 0 divergences, self-test catches 3). The band ladders name their bounds once so the ladder and the capacity function cannot disagree; M32N32Deep carries its measured figure and configuration.",
-      "reason": "Port feature: registers kNvfp4SplitN6144K5120, the port's NVFP4 drafter geometry, in upstream's shape selection."
+      "review": "product",
+      "reason": "Port feature: registers kNvfp4SplitN6144K5120, the port's NVFP4 drafter geometry, in upstream's shape selection.",
+      "evidence": "cpp-cuda-review + check_fp8_band_ladders (10 files, 0 divergences, self-test catches 3). The band ladders name their bounds once so the ladder and the capacity function cannot disagree; M32N32Deep carries its measured figure and configuration."
     },
     "src/ops/linear/split/dispatch.h": {
       "status": "M",
       "disposition": "unknown",
-      "review": "cpp-cuda-review + check_fp8_band_ladders (10 files, 0 divergences, self-test catches 3). The band ladders name their bounds once so the ladder and the capacity function cannot disagree; M32N32Deep carries its measured figure and configuration.",
-      "reason": "declares that geometry beside upstream's."
+      "review": "product",
+      "reason": "declares that geometry beside upstream's.",
+      "evidence": "cpp-cuda-review + check_fp8_band_ladders (10 files, 0 divergences, self-test catches 3). The band ladders name their bounds once so the ladder and the capacity function cannot disagree; M32N32Deep carries its measured figure and configuration."
     },
     "src/ops/linear/split/fp8/rtx5090/shapes/n14976_k5120.cu": {
       "status": "M",
@@ -1152,8 +1173,9 @@
     "src/ops/linear/split/sources.cmake": {
       "status": "M",
       "disposition": "unknown",
-      "review": "cpp-cuda-review + check_fp8_band_ladders (10 files, 0 divergences, self-test catches 3). The band ladders name their bounds once so the ladder and the capacity function cannot disagree; M32N32Deep carries its measured figure and configuration.",
-      "reason": "lists the geometry's two files (dflash2.cu, shape.cpp)."
+      "review": "product",
+      "reason": "lists the geometry's two files (dflash2.cu, shape.cpp).",
+      "evidence": "cpp-cuda-review + check_fp8_band_ladders (10 files, 0 divergences, self-test catches 3). The band ladders name their bounds once so the ladder and the capacity function cannot disagree; M32N32Deep carries its measured figure and configuration."
     },
     "src/ops/linear/swiglu/fp8/shapes/n34816_k5120/a8.cu": {
       "status": "M",
@@ -1170,8 +1192,9 @@
     "src/ops/linear_attention/gated_delta_net/input_conv/fp8/projection_a8.cu": {
       "status": "M",
       "disposition": "unknown",
-      "review": "a schedule rename, not independently reviewed; evidence is the build in both trees, the affected tests and the gate chain",
-      "reason": "Port feature: follows the port's rename of Fp8A8TmaSplitKSchedule to Fp8A8SplitKSchedule: its Base is any FP8 A8 schedule, not a TMA one, and item 12 needed the MMA transport to wrap the same geometry to twin the split-K tiles. The name is now wrong rather than merely stale, so upstream's callers were migrated with it."
+      "review": "product",
+      "reason": "Port feature: follows the port's rename of Fp8A8TmaSplitKSchedule to Fp8A8SplitKSchedule: its Base is any FP8 A8 schedule, not a TMA one, and item 12 needed the MMA transport to wrap the same geometry to twin the split-K tiles. The name is now wrong rather than merely stale, so upstream's callers were migrated with it.",
+      "evidence": "a schedule rename, not independently reviewed; evidence is the build in both trees, the affected tests and the gate chain"
     },
     "src/ops/moe/kernels/cpu/groupwise_int/avx2.cpp": {
       "status": "M",
@@ -1212,8 +1235,9 @@
     "src/ops/moe/routed_swiglu/cpu/sources.cmake": {
       "status": "M",
       "disposition": "windows",
-      "review": "a native-Windows port fix, not independently reviewed; evidence is the build in build-test, the MoE CPU tests and the runtime CPUID dispatch in dispatch.cpp. Performance on this card is unmeasured.",
-      "reason": "Applies the per-variant ISA split with /arch:AVX2 and /arch:AVX512 under MSVC, and keeps upstream's -m flags for the GCC/Clang build. Measured: cl.exe accepts -mavx2/-mavx512f without a word, where an option it does not know is reported (D9002 for /arch:AVX512FP16), so upstream's flags alone leave the AVX2 and AVX-512 objects on MSVC's default codegen. Safe to compile per variant because select_isa() only reaches a variant after a CPUID check reports its features. NOT MEASURED for performance: this makes upstream's intent take effect, and the throughput effect on this card is unmeasured."
+      "review": "windows",
+      "reason": "Applies the per-variant ISA split with /arch:AVX2 and /arch:AVX512 under MSVC, and keeps upstream's -m flags for the GCC/Clang build. Measured: cl.exe accepts -mavx2/-mavx512f without a word, where an option it does not know is reported (D9002 for /arch:AVX512FP16), so upstream's flags alone leave the AVX2 and AVX-512 objects on MSVC's default codegen. Safe to compile per variant because select_isa() only reaches a variant after a CPUID check reports its features. NOT MEASURED for performance: this makes upstream's intent take effect, and the throughput effect on this card is unmeasured.",
+      "evidence": "a native-Windows port fix, not independently reviewed; evidence is the build in build-test, the MoE CPU tests and the runtime CPUID dispatch in dispatch.cpp. Performance on this card is unmeasured."
     },
     "src/ops/moe/swiglu/dgx_spark/fp8_block_shared.cu": {
       "status": "M",
@@ -1230,20 +1254,23 @@
     "src/ops/reduction/sources.cmake": {
       "status": "M",
       "disposition": "unknown",
-      "review": "cpp-cuda-review + ninfer_topk_logprobs_test. The Op behind Engine::score_topk and ProgramImpl::causal_score_topk, moved from the wrapper/launcher layout upstream no longer has.",
-      "reason": "Port feature: registers topk_logprobs.cpp and topk_logprobs_launch.cu, the Op behind Engine::score_topk and ProgramImpl::causal_score_topk. Upstream has no such Op; the port's files moved here from wrapper/ and launcher/, which upstream's organisation no longer has."
+      "review": "product",
+      "reason": "Port feature: registers topk_logprobs.cpp and topk_logprobs_launch.cu, the Op behind Engine::score_topk and ProgramImpl::causal_score_topk. Upstream has no such Op; the port's files moved here from wrapper/ and launcher/, which upstream's organisation no longer has.",
+      "evidence": "cpp-cuda-review + ninfer_topk_logprobs_test. The Op behind Engine::score_topk and ProgramImpl::causal_score_topk, moved from the wrapper/launcher layout upstream no longer has."
     },
     "src/ops/sampling/candidate_path/entry.cpp": {
       "status": "M",
       "disposition": "unknown",
-      "review": "cpp-cuda-review + c-review Detect (21 units across these six files). Verified: one workspace allocation serves both routes, aliasing checked against the seven live tensors, both packed codebook payloads and the configs; SelectorWorkspace has one member so the alias loop is complete; the NVFP4 route's divisors are read where the scales decode. Findings: the transposed codebook shape in the public header and bench/README (fixed), and unchecked token ids indexing the codebooks, which the header declares trusted from linear_topk (documented boundary, with a device-side clamp named as the belt). Unattributed: whether the four implementations of the K16M128x4 convention could share one wrong convention, and behaviour on non-finite unary_scores.",
-      "reason": "Port feature: the port's selector takes its codebooks as Weight rather than Tensor, so a packed NVFP4 codebook can be described at all, plus the mixed-format guard whose comment records the measured illegal access (0x38AC) an NVFP4 predecessor with a BF16 successor produces."
+      "review": "product",
+      "reason": "Port feature: the port's selector takes its codebooks as Weight rather than Tensor, so a packed NVFP4 codebook can be described at all, plus the mixed-format guard whose comment records the measured illegal access (0x38AC) an NVFP4 predecessor with a BF16 successor produces.",
+      "evidence": "cpp-cuda-review + c-review Detect (21 units across these six files). Verified: one workspace allocation serves both routes, aliasing checked against the seven live tensors, both packed codebook payloads and the configs; SelectorWorkspace has one member so the alias loop is complete; the NVFP4 route's divisors are read where the scales decode. Findings: the transposed codebook shape in the public header and bench/README (fixed), and unchecked token ids indexing the codebooks, which the header declares trusted from linear_topk (documented boundary, with a device-side clamp named as the belt). Unattributed: whether the four implementations of the K16M128x4 convention could share one wrong convention, and behaviour on non-finite unary_scores."
     },
     "src/ops/sampling/candidate_path/execute.cpp": {
       "status": "M",
       "disposition": "unknown",
-      "review": "cpp-cuda-review + c-review Detect (21 units across these six files). Verified: one workspace allocation serves both routes, aliasing checked against the seven live tensors, both packed codebook payloads and the configs; SelectorWorkspace has one member so the alias loop is complete; the NVFP4 route's divisors are read where the scales decode. Findings: the transposed codebook shape in the public header and bench/README (fixed), and unchecked token ids indexing the codebooks, which the header declares trusted from linear_topk (documented boundary, with a device-side clamp named as the belt). Unattributed: whether the four implementations of the K16M128x4 convention could share one wrong convention, and behaviour on non-finite unary_scores.",
-      "reason": "Port feature: allocates the SelectorWorkspace once per call and hands it to whichever route runs. The NVFP4 route taking its own from the same arena made a Lattice call need twice the capacity the Op's own query reports, which MemoryArena reported as std::bad_alloc."
+      "review": "product",
+      "reason": "Port feature: allocates the SelectorWorkspace once per call and hands it to whichever route runs. The NVFP4 route taking its own from the same arena made a Lattice call need twice the capacity the Op's own query reports, which MemoryArena reported as std::bad_alloc.",
+      "evidence": "cpp-cuda-review + c-review Detect (21 units across these six files). Verified: one workspace allocation serves both routes, aliasing checked against the seven live tensors, both packed codebook payloads and the configs; SelectorWorkspace has one member so the alias loop is complete; the NVFP4 route's divisors are read where the scales decode. Findings: the transposed codebook shape in the public header and bench/README (fixed), and unchecked token ids indexing the codebooks, which the header declares trusted from linear_topk (documented boundary, with a device-side clamp named as the belt). Unattributed: whether the four implementations of the K16M128x4 convention could share one wrong convention, and behaviour on non-finite unary_scores."
     },
     "src/ops/sampling/candidate_path/launch.cu": {
       "status": "M",
@@ -1254,8 +1281,9 @@
     "src/ops/sampling/candidate_path/launch.h": {
       "status": "M",
       "disposition": "unknown",
-      "review": "cpp-cuda-review + c-review Detect (21 units across these six files). Verified: one workspace allocation serves both routes, aliasing checked against the seven live tensors, both packed codebook payloads and the configs; SelectorWorkspace has one member so the alias loop is complete; the NVFP4 route's divisors are read where the scales decode. Findings: the transposed codebook shape in the public header and bench/README (fixed), and unchecked token ids indexing the codebooks, which the header declares trusted from linear_topk (documented boundary, with a device-side clamp named as the belt). Unattributed: whether the four implementations of the K16M128x4 convention could share one wrong convention, and behaviour on non-finite unary_scores.",
-      "reason": "the same Weight-based codebooks on the launch entry."
+      "review": "product",
+      "reason": "the same Weight-based codebooks on the launch entry.",
+      "evidence": "cpp-cuda-review + c-review Detect (21 units across these six files). Verified: one workspace allocation serves both routes, aliasing checked against the seven live tensors, both packed codebook payloads and the configs; SelectorWorkspace has one member so the alias loop is complete; the NVFP4 route's divisors are read where the scales decode. Findings: the transposed codebook shape in the public header and bench/README (fixed), and unchecked token ids indexing the codebooks, which the header declares trusted from linear_topk (documented boundary, with a device-side clamp named as the belt). Unattributed: whether the four implementations of the K16M128x4 convention could share one wrong convention, and behaviour on non-finite unary_scores."
     },
     "src/ops/sampling/candidate_path/plan.h": {
       "status": "M",
@@ -1266,20 +1294,23 @@
     "src/ops/sampling/kernels/selection.cuh": {
       "status": "M",
       "disposition": "unknown",
-      "review": "compute-sanitizer --tool memcheck and --tool synccheck across all 566 cases of ninfer_sampling_test (0 errors)",
-      "reason": "Port fix: avoid partial (< 16-byte) cp_async_zfill<16, Cache::cg> and out-of-bounds global pointers in SamplingInputTile::prefetch when available - first leaves fewer than 8 bf16 logits or 4 int32 token-count entries at the end of a tightly sized allocation (such as accept_sparse d_token_counts at token_domain = 248,077), which NVIDIA Compute Sanitizer 2026.2.1.0 flagged as an out-of-bounds 16-byte global read."
+      "review": "product",
+      "reason": "Port fix: avoid partial (< 16-byte) cp_async_zfill<16, Cache::cg> and out-of-bounds global pointers in SamplingInputTile::prefetch when available - first leaves fewer than 8 bf16 logits or 4 int32 token-count entries at the end of a tightly sized allocation (such as accept_sparse d_token_counts at token_domain = 248,077), which NVIDIA Compute Sanitizer 2026.2.1.0 flagged as an out-of-bounds 16-byte global read.",
+      "evidence": "compute-sanitizer --tool memcheck and --tool synccheck across all 566 cases of ninfer_sampling_test (0 errors)"
     },
     "src/ops/sampling/sources.cmake": {
       "status": "M",
       "disposition": "unknown",
-      "review": "not independently reviewed; evidence is the build in both trees, the affected tests and the gate chain",
-      "reason": "Port feature: registers candidate_path/nvfp4/path.cu, the port's NVFP4 codebook route."
+      "review": "product",
+      "reason": "Port feature: registers candidate_path/nvfp4/path.cu, the port's NVFP4 codebook route.",
+      "evidence": "not independently reviewed; evidence is the build in both trees, the affected tests and the gate chain"
     },
     "src/ops/softmax_attention/dense/causal_cache/fp8/plan.cpp": {
       "status": "M",
       "disposition": "unknown",
-      "review": "cpp-cuda-review. The occupancy guard and the shared tiled_partition_saturated are a duplication refactor: the split count changes work and storage, never kernel topology, and the live-row bound is unchanged. The plan builders are the port's own functions under upstream's plan-returning names, with identical signatures and validation. Measured: 8 of 8 steps qualify at width 8192, and the cap holds 1.62 GiB of the 2.246 GiB workspace at 24 heads.",
-      "reason": "Port feature: the occupancy guard on the wave-balance split search, measured on this product's shapes: all eight steps from 1 to 8 qualify at a prefill width of 8192, and the cap costs 1.62 GiB of the 2.246 GiB workspace at 24 heads. Now one definition in causal_cache/partition.h, shared with k8v4/plan.cpp, because copying it into both was new duplication and check_duplication.py said so."
+      "review": "product",
+      "reason": "Port feature: the occupancy guard on the wave-balance split search, measured on this product's shapes: all eight steps from 1 to 8 qualify at a prefill width of 8192, and the cap costs 1.62 GiB of the 2.246 GiB workspace at 24 heads. Now one definition in causal_cache/partition.h, shared with k8v4/plan.cpp, because copying it into both was new duplication and check_duplication.py said so.",
+      "evidence": "cpp-cuda-review. The occupancy guard and the shared tiled_partition_saturated are a duplication refactor: the split count changes work and storage, never kernel topology, and the live-row bound is unchanged. The plan builders are the port's own functions under upstream's plan-returning names, with identical signatures and validation. Measured: 8 of 8 steps qualify at width 8192, and the cap holds 1.62 GiB of the 2.246 GiB workspace at 24 heads."
     },
     "src/ops/softmax_attention/dense/causal_cache/k8v4/launch.cu": {
       "status": "M",
@@ -1350,8 +1381,9 @@
     "src/runtime/CMakeLists.txt": {
       "status": "M",
       "disposition": "windows",
-      "review": "a native-Windows port fix, not independently reviewed; evidence is the build in build-test. Upstream links ninfer_ops PRIVATE to ninfer_engine, which works on Linux because shared-library symbol resolution differs. On Windows/MSVC, ninfer-serve.exe (which links ninfer_engine PUBLIC) needs ninfer_ops.lib in its link line to resolve __imp__ references from ninfer_engine static objects to the ninfer_ops DLL. Moving ninfer_ops to PUBLIC propagates the import library.",
-      "reason": "Moved ninfer_ops from PRIVATE to PUBLIC in ninfer_engine's link libraries so that ninfer-serve.exe (which consumes ninfer_engine PUBLIC) gets ninfer_ops.lib in its link line. Without this, ninfer-serve.exe fails with 16 unresolved externals (nvfp4 TMA kernel launchers defined in ninfer_ops_non_rdc, linked PRIVATE into ninfer_ops). Also added WINDOWS_EXPORT_ALL_SYMBOLS ON to ninfer_ops so the DLL exports those symbols."
+      "review": "windows",
+      "reason": "Moved ninfer_ops from PRIVATE to PUBLIC in ninfer_engine's link libraries so that ninfer-serve.exe (which consumes ninfer_engine PUBLIC) gets ninfer_ops.lib in its link line. Without this, ninfer-serve.exe fails with 16 unresolved externals (nvfp4 TMA kernel launchers defined in ninfer_ops_non_rdc, linked PRIVATE into ninfer_ops). Also added WINDOWS_EXPORT_ALL_SYMBOLS ON to ninfer_ops so the DLL exports those symbols.",
+      "evidence": "a native-Windows port fix, not independently reviewed; evidence is the build in build-test. Upstream links ninfer_ops PRIVATE to ninfer_engine, which works on Linux because shared-library symbol resolution differs. On Windows/MSVC, ninfer-serve.exe (which links ninfer_engine PUBLIC) needs ninfer_ops.lib in its link line to resolve __imp__ references from ninfer_engine static objects to the ninfer_ops DLL. Moving ninfer_ops to PUBLIC propagates the import library."
     },
     "src/runtime/contract/request.h": {
       "status": "M",
@@ -1416,8 +1448,9 @@
     "src/serve/anthropic_messages_http.cpp": {
       "status": "M",
       "disposition": "unknown",
-      "review": "an advertised external protocol, not independently reviewed; evidence is the build in both trees, the affected tests and the gate chain -- the schema tests and docs/serving.md are the contract",
-      "reason": "Port change: a cancelled generation on the aggregate Anthropic path reached the encoder, whose Cancelled arm threw, and the surrounding catch classified that as an internal failure -- a 500 and a bumped response_failures metric for an ordinary client disconnect. The handler now records make_client_disconnected_failure exactly where the streaming path does. Found by the c-review detect pass."
+      "review": "product",
+      "reason": "Port change: a cancelled generation on the aggregate Anthropic path reached the encoder, whose Cancelled arm threw, and the surrounding catch classified that as an internal failure -- a 500 and a bumped response_failures metric for an ordinary client disconnect. The handler now records make_client_disconnected_failure exactly where the streaming path does. Found by the c-review detect pass.",
+      "evidence": "an advertised external protocol, not independently reviewed; evidence is the build in both trees, the affected tests and the gate chain -- the schema tests and docs/serving.md are the contract"
     },
     "src/serve/anthropic_messages_request.cpp": {
       "status": "M",
@@ -1428,8 +1461,9 @@
     "src/serve/anthropic_messages_response.cpp": {
       "status": "M",
       "disposition": "unknown",
-      "review": "an advertised external protocol, not independently reviewed; evidence is the build in both trees, the affected tests and the gate chain -- the schema tests and docs/serving.md are the contract",
-      "reason": "Port change: the aggregate encoder's Cancelled arm threw, so the encoder was non-total for a reachable engine outcome -- the property both OpenAI encoders have and this one lacked. It now returns end_turn, and the aggregate handler records the disconnect before reaching it. Found by the c-review detect pass."
+      "review": "product",
+      "reason": "Port change: the aggregate encoder's Cancelled arm threw, so the encoder was non-total for a reachable engine outcome -- the property both OpenAI encoders have and this one lacked. It now returns end_turn, and the aggregate handler records the disconnect before reaching it. Found by the c-review detect pass.",
+      "evidence": "an advertised external protocol, not independently reviewed; evidence is the build in both trees, the affected tests and the gate chain -- the schema tests and docs/serving.md are the contract"
     },
     "src/serve/generation_service.cpp": {
       "status": "M",
@@ -1614,8 +1648,9 @@
     "tests/cpu/test_executor.cpp": {
       "status": "M",
       "disposition": "windows",
-      "review": "Windows portability, not independently reviewed; evidence is the build in both trees, the QSA test suite, and the gate chain",
-      "reason": "Windows necessity: sched_getcpu() has no MSVC equivalent; current_processor() reads GetCurrentProcessorNumberEx and flattens (group, index) the same way core/cpu/system.h numbers CpuAffinity, so the assertion that each worker runs on its planned CPU still compares like with like."
+      "review": "windows",
+      "reason": "Windows necessity: sched_getcpu() has no MSVC equivalent; current_processor() reads GetCurrentProcessorNumberEx and flattens (group, index) the same way core/cpu/system.h numbers CpuAffinity, so the assertion that each worker runs on its planned CPU still compares like with like.",
+      "evidence": "Windows portability, not independently reviewed; evidence is the build in both trees, the QSA test suite, and the gate chain"
     },
     "tests/distributed/test_execution.cpp": {
       "status": "M",
@@ -1626,8 +1661,9 @@
     "tests/expert_cache_cuda_errors.cpp": {
       "status": "M",
       "disposition": "windows",
-      "review": "a native-Windows port fix, not independently reviewed; evidence is the build in build-test and the affected tests. Upstream's code is Linux/GCC-shaped here and does not compile or link under MSVC 14.51 as written. The injected-failure cases are therefore not exercised on this platform.",
-      "reason": "Guards the __real_/__wrap_ definitions and the injected-failure cases with _MSC_VER, reporting SKIP rather than passing silently. The wrappers need GNU ld --wrap, which MSVC does not provide, and an import-address patch cannot substitute because this build resolves cudart statically. This is the arrangement tests/artifact/materialization_io.cpp already uses for the same class of case."
+      "review": "windows",
+      "reason": "Guards the __real_/__wrap_ definitions and the injected-failure cases with _MSC_VER, reporting SKIP rather than passing silently. The wrappers need GNU ld --wrap, which MSVC does not provide, and an import-address patch cannot substitute because this build resolves cudart statically. This is the arrangement tests/artifact/materialization_io.cpp already uses for the same class of case.",
+      "evidence": "a native-Windows port fix, not independently reviewed; evidence is the build in build-test and the affected tests. Upstream's code is Linux/GCC-shaped here and does not compile or link under MSVC 14.51 as written. The injected-failure cases are therefore not exercised on this platform."
     },
     "tests/io/test_read_queue.cpp": {
       "status": "M",
@@ -1710,8 +1746,9 @@
     "tests/models/qwen3_5/test_loading_real.cpp": {
       "status": "M",
       "disposition": "windows",
-      "review": "a native-Windows port fix, not independently reviewed; evidence is the build in build-test and the affected tests. Upstream's code is Linux/GCC-shaped here and does not compile or link under MSVC 14.51 as written. Nothing parses this line; it is printed for a human reading the test output.",
-      "reason": "peak_rss_kib() reads PeakWorkingSetSize through GetProcessMemoryInfo on Windows and getrusage elsewhere, so the diagnostic line keeps its field and unit on both. sys/resource.h has no MSVC equivalent and is now included only off _WIN32."
+      "review": "windows",
+      "reason": "peak_rss_kib() reads PeakWorkingSetSize through GetProcessMemoryInfo on Windows and getrusage elsewhere, so the diagnostic line keeps its field and unit on both. sys/resource.h has no MSVC equivalent and is now included only off _WIN32.",
+      "evidence": "a native-Windows port fix, not independently reviewed; evidence is the build in build-test and the affected tests. Upstream's code is Linux/GCC-shaped here and does not compile or link under MSVC 14.51 as written. Nothing parses this line; it is printed for a human reading the test output."
     },
     "tests/models/qwen3_5/test_mtp_history_real.cpp": {
       "status": "M",
@@ -1962,8 +1999,9 @@
     "tests/ops/softmax_attention/qsa/cache_reference.h": {
       "status": "M",
       "disposition": "unknown",
-      "review": "Windows portability, not independently reviewed; evidence is the build in both trees, the QSA test suite, and the gate chain",
-      "reason": "Windows necessity: replaces _Float16 with __half for the binary16 oracle conversions: _Float16 is a Clang/GCC type with no MSVC x64 equivalent, and __half is the same IEEE binary16 with the same round-to-nearest-even conversion."
+      "review": "windows",
+      "reason": "Windows necessity: replaces _Float16 with __half for the binary16 oracle conversions: _Float16 is a Clang/GCC type with no MSVC x64 equivalent, and __half is the same IEEE binary16 with the same round-to-nearest-even conversion.",
+      "evidence": "Windows portability, not independently reviewed; evidence is the build in both trees, the QSA test suite, and the gate chain"
     },
     "tests/ops/softmax_attention/qsa/indexer_fixture.h": {
       "status": "M",
@@ -1974,8 +2012,9 @@
     "tests/ops/softmax_attention/qsa/sparse_gqa_fixture.h": {
       "status": "M",
       "disposition": "windows",
-      "review": "Windows portability, not independently reviewed; evidence is the build in both trees, the QSA test suite, and the gate chain",
-      "reason": "Windows necessity: the same replacement, and half()/unhalf() renamed to half_bits()/half_value() because <cuda_fp16.h> brings a global `half` type and the helper name became ambiguous. Also, on 2026-10-31, the fixture's int shape products (T*B, table_stride*(B+1)) multiply in std::size_t for CodeQL cpp/integer-multiplication-cast-to-long; the values are unchanged for every case the fixture declares."
+      "review": "windows",
+      "reason": "Windows necessity: the same replacement, and half()/unhalf() renamed to half_bits()/half_value() because <cuda_fp16.h> brings a global `half` type and the helper name became ambiguous. Also, on 2026-10-31, the fixture's int shape products (T*B, table_stride*(B+1)) multiply in std::size_t for CodeQL cpp/integer-multiplication-cast-to-long; the values are unchanged for every case the fixture declares.",
+      "evidence": "Windows portability, not independently reviewed; evidence is the build in both trees, the QSA test suite, and the gate chain"
     },
     "tests/ops/softmax_attention/qsa/tail_fixture.h": {
       "status": "M",
@@ -1992,8 +2031,9 @@
     "tests/ops/softmax_attention/qsa/test_sparse_gqa.cpp": {
       "status": "M",
       "disposition": "unknown",
-      "review": "Windows portability, not independently reviewed; evidence is the build in both trees, the QSA test suite, and the gate chain",
-      "reason": "the renamed helpers' call sites."
+      "review": "windows",
+      "reason": "the renamed helpers' call sites.",
+      "evidence": "Windows portability, not independently reviewed; evidence is the build in both trees, the QSA test suite, and the gate chain"
     },
     "tests/ops/softmax_attention/sliding_window_attention.cpp": {
       "status": "M",
@@ -2040,8 +2080,9 @@
     "tests/test_expert_cache.cu": {
       "status": "M",
       "disposition": "unknown",
-      "review": "an upstream missing include, not independently reviewed; evidence is the build in build-test and the expert-cache test. No behaviour change.",
-      "reason": "Adds <algorithm> for std::any_of."
+      "review": "windows",
+      "reason": "Adds <algorithm> for std::any_of.",
+      "evidence": "an upstream missing include, not independently reviewed; evidence is the build in build-test and the expert-cache test. No behaviour change."
     },
     "tests/test_http_error_handler.cpp": {
       "status": "M",
@@ -2250,8 +2291,9 @@
     "tools/convert/methods.py": {
       "status": "M",
       "disposition": "unknown",
-      "review": "an upstream typing gap, not independently reviewed; evidence is mypy tools/release tools/convert tests, the pre-commit hook's own step, and pytest tests/convert. The two types are the ones the surrounding code already declares rather than new decisions: AuxiliaryKey and AuxiliaryValue are defined at the top of this file and are the field types of PreparedMethod.auxiliaries, and EncodedRows.weight_divisor is declared bytes | None at tools/convert/sources/logical.py:17. No runtime behaviour changes -- an empty dict literal carries no value to alter. Reverting it puts the gate red, which is why the review is 'keep' rather than 'revert to upstream'.",
-      "reason": "Two annotations on empty dict literals in import_encoded: dict[AuxiliaryKey, AuxiliaryValue] and dict[int, bytes | None]. Upstream's version of this function fails the port's mypy gate with var-annotated on both lines."
+      "review": "product",
+      "reason": "Two annotations on empty dict literals in import_encoded: dict[AuxiliaryKey, AuxiliaryValue] and dict[int, bytes | None]. Upstream's version of this function fails the port's mypy gate with var-annotated on both lines.",
+      "evidence": "an upstream typing gap, not independently reviewed; evidence is mypy tools/release tools/convert tests, the pre-commit hook's own step, and pytest tests/convert. The two types are the ones the surrounding code already declares rather than new decisions: AuxiliaryKey and AuxiliaryValue are defined at the top of this file and are the field types of PreparedMethod.auxiliaries, and EncodedRows.weight_divisor is declared bytes | None at tools/convert/sources/logical.py:17. No runtime behaviour changes -- an empty dict literal carries no value to alter. Reverting it puts the gate red, which is why the review is 'keep' rather than 'revert to upstream'."
     },
     "tools/convert/methods_csf.py": {
       "status": "M",
@@ -2286,8 +2328,9 @@
     "tools/convert/qwen4_exp.py": {
       "status": "M",
       "disposition": "unknown",
-      "review": "a converter recipe, not independently reviewed; evidence is the build in both trees, the affected tests and the gate chain -- pytest tests/convert",
-      "reason": "upstream's own dead import, removed for the port's ruff gate: `SafetensorsSource` is imported at line 13 and appears nowhere else in the file -- in upstream's copy either, checked with git show upstream/dev:tools/convert/qwen4_exp.py rather than assumed, because an unused import in a merged file is also the fingerprint of a dropped hunk (that is exactly how a test this merge lost from tests/convert/test_sources.py was found). `ruff check tools tests` lints this tree's tools and upstream does not run it. No behaviour changes: the import was unused."
+      "review": "product",
+      "reason": "upstream's own dead import, removed for the port's ruff gate: `SafetensorsSource` is imported at line 13 and appears nowhere else in the file -- in upstream's copy either, checked with git show upstream/dev:tools/convert/qwen4_exp.py rather than assumed, because an unused import in a merged file is also the fingerprint of a dropped hunk (that is exactly how a test this merge lost from tests/convert/test_sources.py was found). `ruff check tools tests` lints this tree's tools and upstream does not run it. No behaviour changes: the import was unused.",
+      "evidence": "a converter recipe, not independently reviewed; evidence is the build in both trees, the affected tests and the gate chain -- pytest tests/convert"
     },
     "tools/convert/qwen_resources.py": {
       "status": "M",
@@ -2310,8 +2353,9 @@
     "tools/convert/sources/modelopt_nvfp4.py": {
       "status": "M",
       "disposition": "unknown",
-      "review": "a converter source, not independently reviewed; evidence is the build in both trees, the affected tests and the gate chain -- pytest tests/convert, and the FP64 oracle that decodes the same stored words independently",
-      "reason": "the same class: `result = []` needs its element type, and `return tuple(result)` does not satisfy the declared 4-tuple (2 suffixes x a multiplier and its reciprocal), so the return unpacks. The unpacking also enforces the count the return type asserts -- an indexed return would satisfy mypy while silently dropping a fifth element. Behaviour is unchanged: the loop has always produced exactly four."
+      "review": "product",
+      "reason": "the same class: `result = []` needs its element type, and `return tuple(result)` does not satisfy the declared 4-tuple (2 suffixes x a multiplier and its reciprocal), so the return unpacks. The unpacking also enforces the count the return type asserts -- an indexed return would satisfy mypy while silently dropping a fifth element. Behaviour is unchanged: the loop has always produced exactly four.",
+      "evidence": "a converter source, not independently reviewed; evidence is the build in both trees, the affected tests and the gate chain -- pytest tests/convert, and the FP64 oracle that decodes the same stored words independently"
     },
     "tools/convert/sources/safetensors.py": {
       "status": "M",

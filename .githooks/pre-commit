@@ -115,11 +115,13 @@ gate "local paths" "$PY" tools/release/check_local_paths.py
 # rather than failing every CI commit.
 # The ref must be the one check_port_delta.py compares against, or the skip condition guards a
 # different ref than the gate reads.
+# Keep encoding invariant active in CI too (it does not depend on upstream/dev).
+gate "subprocess encoding" "$PY" tools/release/check_subprocess_encoding.py
 if git rev-parse --verify --quiet upstream/dev >/dev/null; then
     gate "port delta" "$PY" tools/release/check_port_delta.py --check
-    gate "subprocess encoding" "$PY" tools/release/check_subprocess_encoding.py
 else
-    echo "pre-commit: SKIPPED port delta -- upstream/dev is not a local ref (run: git fetch upstream)"
+    echo "pre-commit: upstream/dev absent; checking baseline schema only"
+    gate "port delta schema" "$PY" tools/release/check_port_delta.py --schema-only
 fi
 echo "pre-commit: converter tests"
 # The doc-link test is named explicitly: tests/release also holds a ctest script that exits at import,
@@ -131,7 +133,7 @@ echo "pre-commit: converter tests"
 # these tests builds a torch extension at run time and torch finds the compiler with `where cl`,
 # which is not on PATH in a plain shell. The argument list stays here so there is one definition of
 # what this step runs.
-PYTEST_ARGS="tests/convert tests/artifact tests/release/test_doc_links.py tests/release/test_text_encoding.py tests/release/test_calibration_corpus.py tests/release/test_test_mutation.py tests/release/test_subprocess_encoding.py tests/release/test_test_baseline_cache.py tests/release/test_lane_figures.py tests/release/test_v3_profile_matrix.py tests/release/test_retired_names.py tests/release/test_local_paths.py tests/release/test_activity_predicate.py tests/release/test_reference_audit.py tests/release/test_archive_contents.py tests/release/test_model_build_and_env.py tests/bench/test_request_log_reader.py tests/bench/test_session_tools.py tools/release/test_per_domain_kl.py"
+PYTEST_ARGS="tests/convert tests/artifact tests/release/test_doc_links.py tests/release/test_text_encoding.py tests/release/test_calibration_corpus.py tests/release/test_test_mutation.py tests/release/test_subprocess_encoding.py tests/release/test_test_baseline_cache.py tests/release/test_lane_figures.py tests/release/test_port_delta_and_merge.py tests/release/test_v3_profile_matrix.py tests/release/test_retired_names.py tests/release/test_local_paths.py tests/release/test_activity_predicate.py tests/release/test_reference_audit.py tests/release/test_archive_contents.py tests/release/test_model_build_and_env.py tests/bench/test_request_log_reader.py tests/bench/test_session_tools.py tools/release/test_per_domain_kl.py"
 if [ -n "${WINDIR:-}" ] && [ -f tools/scripts/precommit_pytest.cmd ]; then
     NINFER_PYTHON="$PY" cmd //c "tools\\scripts\\precommit_pytest.cmd $PYTEST_ARGS -q"
 else
@@ -141,10 +143,14 @@ echo "pre-commit: ruff"
 "$PY" -m ruff check tools tests download_model.py build_model.py --quiet
 echo "pre-commit: mypy"
 "$PY" -m mypy tools/release tools/convert tests download_model.py build_model.py
-echo "pre-commit: lane figures"
-# Fails when a shipped lane figure was measured under an engine or an artifact that has since changed,
-# or when the profile table disagrees with the fingerprint that produced it. The remedy is to re-run
-# tools/bench/lane_fingerprint.py, which needs the card; this check itself is CPU-only and fast, and
-# skips with a note in a checkout that has no build.
-"$PY" tools/release/check_lane_figures.py || exit 1
+echo "pre-commit: lane figures (tracked source-only)"
+# Commit-time checks tracked provenance (`--source-only`) so intermediate C++ fixes or merges do
+# not force repeated 15-minute GPU fingerprints before the final post-fix verification pass. Full
+# binary verification runs in package_release.py, pre-push (on main), and verify_merge.cmd.
+"$PY" tools/release/check_lane_figures.py --source-only || exit 1
+if [ -f build/apps/ninfer-serve.exe ]; then
+    if ! "$PY" tools/release/check_lane_figures.py >/dev/null 2>&1; then
+        echo "pre-commit: NOTE local build/apps/ninfer-serve.exe differs from MEASURED_ENGINE; re-run tools/bench/lane_fingerprint.py after finalizing C++ changes"
+    fi
+fi
 echo "pre-commit: ok"

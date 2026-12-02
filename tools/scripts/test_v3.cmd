@@ -43,11 +43,15 @@ cmake -B build-test -S . -G Ninja ^
   -DCMAKE_BUILD_TYPE=Release ^
   -DPython3_EXECUTABLE="%PY%" ^
   -DBUILD_TESTING=ON
-echo CONFIGURE_EXIT=%ERRORLEVEL%
+set "CONFIGURE_EXIT=%ERRORLEVEL%"
+echo CONFIGURE_EXIT=%CONFIGURE_EXIT%
+if not "%CONFIGURE_EXIT%"=="0" exit /b %CONFIGURE_EXIT%
 
 echo === BUILD TESTS ===
 cmake --build build-test --config Release -j
-echo BUILD_EXIT=%ERRORLEVEL%
+set "BUILD_EXIT=%ERRORLEVEL%"
+echo BUILD_EXIT=%BUILD_EXIT%
+if not "%BUILD_EXIT%"=="0" exit /b %BUILD_EXIT%
 
 echo === STAGE FFMPEG RUNTIME DLLS ===
 xcopy /y /q ffmpeg\bin\*.dll build-test\tests\ >nul
@@ -67,7 +71,8 @@ REM -- ninfer_softmax_attention_test measured 5% median GPU utilisation across 6
 REM -- so they spread across cores without changing anything they assert. Measured 2026-10-05: the
 REM six softmax entries take 145.5 s at -j 6 against 511 s run serially.
 ctest --test-dir build-test --output-on-failure --schedule-random -j 8
-echo CTEST_EXIT=%ERRORLEVEL%
+set "CTEST_EXIT=%ERRORLEVEL%"
+echo CTEST_EXIT=%CTEST_EXIT%
 REM === OP PERTURBATION ===
 REM Last, and separate from the suite, because it asks a different question: not "do the tests pass"
 REM but "can they". Each declared mutation must turn its suite red. It was in .githooks/pre-commit and
@@ -78,4 +83,6 @@ REM verdict describes this tree rather than whatever happened to be lying around
 REM here itself: nvcc needs cl.exe, which needs the Visual Studio environment a Python process does
 REM not carry. Costs about a second per mutation, plus one no-op dry run.
 "%PY%" tools\release\check_test_mutation.py
-echo MUTATION_EXIT=%ERRORLEVEL%
+set "MUTATION_EXIT=%ERRORLEVEL%"
+echo MUTATION_EXIT=%MUTATION_EXIT%
+if not "%MUTATION_EXIT%"=="0" exit /b %MUTATION_EXIT%

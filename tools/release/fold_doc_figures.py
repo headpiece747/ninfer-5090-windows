@@ -24,12 +24,45 @@ sys.path.insert(0, str(REPO / "tools" / "release"))
 import profiles  # noqa: E402
 
 
+def fold_engine_stamp(doc: str, text: str, short_engine: str) -> tuple[str, int]:
+    """Rewrite the live MEASURED_ENGINE[:12] stamp lines in doc without altering historical hashes."""
+    if not short_engine:
+        return text, 0
+    patterns: tuple[str, ...]
+    if doc == "README.md":
+        patterns = (r"(tools/bench/lane_fingerprint\.py`, engine `)([0-9a-f]{12})(`)",)
+    elif doc == "RELEASE_NOTES.md":
+        patterns = (
+            r"(current table folded .*? engine `)([0-9a-f]{12})(`)",
+            r"(table above reflects engine `)([0-9a-f]{12})(`)",
+            r"(launchers on engine `)([0-9a-f]{12})(`)",
+        )
+    elif doc == "docs/performance/lanes.md":
+        patterns = (
+            r"(holding the `[^`]+` 8-lane fold \(`)([0-9a-f]{12})(`)",
+            r"(\*\*Measurement status \([^)]+\)\.\*\* These figures describe the current engine \(`)([0-9a-f]{12})(`)",
+            r"(\*\*Decode throughput:\*\* .*? fingerprint \(`)([0-9a-f]{12})(`)",
+        )
+    else:
+        return text, 0
+    hits = 0
+    for pat in patterns:
+        def _repl(m: re.Match[str]) -> str:
+            nonlocal hits
+            if m.group(2) != short_engine:
+                hits += 1
+            return m.group(1) + short_engine + m.group(3)
+        text = re.sub(pat, _repl, text)
+    return text, hits
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--apply", action="store_true")
     args = ap.parse_args()
 
     table = {p["file"]: p for p in profiles.PROFILES if p.get("file")}
+    short_engine = profiles.MEASURED_ENGINE[:12] if profiles.MEASURED_ENGINE else ""
     changed_total = 0
 
     for doc in ("README.md", "RELEASE_NOTES.md", "docs/performance/lanes.md"):
@@ -88,10 +121,14 @@ def main() -> int:
             if new != line:
                 hits += 1
             out.append(new)
+        rendered, engine_hits = fold_engine_stamp(doc, "".join(out), short_engine)
+        hits += engine_hits
         if skipped:
             print(f"  {doc}: {skipped} line(s) name a lane but are not figure rows - left alone")
+        if engine_hits:
+            print(f"  {doc}: {engine_hits} MEASURED_ENGINE stamp(s) -> {short_engine}")
         if args.apply and hits:
-            path.write_text("".join(out), encoding="utf-8", newline="")
+            path.write_text(rendered, encoding="utf-8", newline="")
             print(f"  {doc}: {hits} line(s) updated")
         else:
             print(f"  {doc}: {hits} line(s) would change")

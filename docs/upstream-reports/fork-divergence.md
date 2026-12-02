@@ -1,144 +1,150 @@
 # Fork divergence from upstream
 
-What this tree changes relative to `Neroued/ninfer`, and which of it will need reconciling when
-upstream publishes. Read this before pulling an upstream release.
+What this tree changes relative to `Neroued/ninfer`, and how upstream merges are triaged and
+verified without multi-commit follow-up churn.
 
 ## Position
 
-`dev` is a **strict superset** of upstream. Both `upstream/master` and `upstream/dev` are
-ancestors of `dev`:
+`dev` tracks `upstream/dev` as a superset:
 
-```
-git merge-base dev upstream/master   ->  1882c6adb   (== upstream/master's tip)
-git rev-list --count <base>..upstream/master  ->  0
-git rev-list --count <base>..dev              ->  913
+```powershell
+git merge-base --is-ancestor upstream/dev dev
+python tools\release\check_port_delta.py
 ```
 
-**Last integrated: `458863be2`, 2026-10-29** (`chore(merge): integrate upstream/dev (35 commits)
-into the port`), 35 commits from `996d92146`. Code conflicts were five: `http_transport.cpp` (upstream
-added Linux `SO_REUSEADDR`; the port kept its Windows `SO_EXCLUSIVEADDRUSE` branch and moved
-`httplib::default_socket_options` into it), `anthropic_messages_http.cpp` (upstream restructured the
-handler around `wait_for_admission`; the port's Cancelled check moved inside the non-stream branch),
-`test_engine_prefix_real.cpp` (include rename plus upstream's new `terminal-publication` scenario),
-`test_sparse_gqa.cpp` (upstream's FP8 scale branch, port `half_bits` helper), and
-`paged_kv_fixture.h` (upstream's `cudaStreamSynchronize` supersedes the port's
-`cudaDeviceSynchronize`). Everything else was documentation or a delete/modify.
+**Last integrated upstream commit:** `40dec5ff3` (`9b55a3fac`, `2026-11-25`, `chore(merge):
+integrate upstream/dev (57 commits) into the port`). Do not hand-maintain file-count tables here;
+`tools/release/port_delta_baseline.json` and `check_port_delta.py` are the live record of
+upstream-owned divergence (`--schema-only` validates its structure in CI and pre-commit).
 
-Two structural reconciliations are worth knowing:
+**Documentation language.** Upstream keeps several maintainer and support docs in Chinese. This port
+keeps its English `docs/maintainer/build-system.md` and support READMEs (`bench/`, `tests/`,
+`tools/`, `eval/`) carrying Windows recipes, while `docs/maintainer/op-development.md` tracks
+upstream's Chinese text with the port's §6.4 appended so cross-doc heading links stay intact.
+`docs/maintainer/README.md` indexes the upstream Chinese documents.
 
-* **KV format header.** Upstream's `824bd3a41` created `include/ninfer/kv_cache_format.h` with its own
-  `KvCacheStorage` and `KvCacheProfileInfo`, superseding both port headers (`kv_types.h`'s narrow enum
-  and `kv_storage.h`'s name/parse table). Both port headers are deleted; the three call sites use
-  `kv_cache_format.h`, and the enum spelling is upstream's (`Fp8E4m3fnGroup128Ue8m0`, not
-  `Fp8E4M3Row256`). The device-tree include-narrowing purpose is preserved by upstream's header.
-* **`__int128` in upstream's new code.** `src/runtime/engine/context_capacity.cpp` gained a 128-bit
-  budget product in `e5e18b974`; it is computed through `ninfer::Uint128` here.
+## Reconciliation categories
 
-**Documentation language.** Upstream's `19c3a2ae4` translated `build-system.md`, `op-development.md`
-and five support READMEs (`bench/`, `tests/`, `tools/`, `eval/`, and three maintainer pages) into
-Chinese and condensed them heavily (bench 1786 -> 108 lines, tests 598 -> 77). This port keeps its
-**English** `build-system.md` and the five support READMEs, which are current and carry the Windows
-recipes; `op-development.md` follows upstream's Chinese original with the port's §6.4 appended, because
-upstream's other Chinese pages link into its Chinese headings. `docs/maintainer/README.md` indexes the
-twelve Chinese originals.
+Only upstream-owned files can conflict or silently revert. Port-added files do not exist upstream.
+`tools/release/port_delta_baseline.json` classifies every upstream-owned divergent file under
+`review`:
 
-## Scale
+* **`windows`** — MSVC, Win32, Winsock, or WDDM portability (examples: Win32 `CreateFileW` in
+  `src/core/io/file.cpp`, Winsock ordering and `SO_EXCLUSIVEADDRUSE` in
+  `src/serve/http_transport.cpp`, `gmtime_s` under `_WIN32`, `ninfer::Uint128` replacing GCC/Clang
+  `__int128`, `WIN32_LEAN_AND_MEAN`, and FFmpeg/libcurl CMake decoupling). Keep both Windows
+  protections and upstream's new logic on contact.
+* **`deleted`** — Intentionally removed upstream-owned files (for example Linux-only Codex hooks)
+  where `git merge` silently resolves modify/delete as deleted by us.
+* **`product`** — Shared mathematics, bindings, KV layout, sampling, or scheduling patches carried by
+  this port. **Inspect our diff on any upstream contact.** High-risk areas in the live tree include:
+  - `include/ninfer/types.h` (default `8192` prefill chunk size and shared ABI types)
+  - `src/models/common/dflash/weights.cpp` and `src/models/qwen3_5/execution/{draft.cpp,parameters.cpp,parameters.h}` (format-agnostic `Weight` codebook binding and draft geometry)
+  - `src/ops/sampling/candidate_path/{entry.cpp,execute.cpp,launch.cu,launch.h,plan.h}` (NVFP4 codebook `Weight` support and mixed-format guard)
+  - `src/ops/kv_cache/context_materialize/*` (NVFP4 route, inverse-divisor view fields, format dispatch)
+  - `src/ops/softmax_attention/dense/causal_cache/{fp8/plan.cpp,k8v4/launch.cu,k8v4/plan.cpp}` (wave-balance occupancy guard and DFlash2 query tiles 9..10)
+  - `src/models/qwen3_5/session/{pause.cpp,request.cpp,scoring.cpp}` (Replay/Prefill lifecycle and cursor separation)
+  - `src/models/common/qwen/frontend/*` (prompt preparation, frontier ledger, tool-call parser recovery)
+  - `third_party/llama-jinja/jinja/runtime.cpp` (reference-based `get_builtins()` and `uint64_t` range arithmetic)
+* **`refactor`** — Structural realignment that must still be checked for dropped behavior on contact.
 
-`git diff --stat upstream/master dev` reports **588 files, +58,641 / -6,084** after the
-`458863be2` merge (was 384 files, +27,572 / -5,342 at `594930e7`; the per-area table below is the
-older `9e163eee` snapshot and is kept as a shape reference, not as a count).
+## Four-stage merge workflow
 
-| Area | Files | Kind |
-| --- | --- | --- |
-| `src/ops` | 45 | **shared** — the reconciliation surface |
-| root (`*.bat`, `CMakeLists.txt`, `AGENTS.md`, `README.md`) | 17 | ours only — Windows port surface |
-| `tools/release`, `tools/scripts`, `tools/artifact`, `tools/convert` | 24 | ours only |
-| `tests/*` | 26 | mostly ours (MSVC portability) |
-| `src/models` | 9 | **shared** |
-| `docs/*` | 16 | ours only |
-| `src/runtime`, `src/product`, `src/artifact`, `src/serve`, `src/core`, `include/ninfer` | 19 | mixed |
-| `third_party/llama-jinja` | 2 | **shared**, not ours only as an earlier pass recorded: the files are upstream's, tracked at `upstream/master`. Corrected here because it changes the reconciliation surface |
+Run stages in order so C++/CUDA changes stabilize before binary verification and baseline/document
+folding run **once** at the end of the wave:
 
-## The reconciliation surface
+### Stage 1 — Preflight and anchor
 
-Only files that **exist upstream** can conflict. Everything else is permanent, intentional
-divergence and needs no attention.
+1. Ensure the working tree is clean and no `ninfer*` server holds binaries.
+2. Fetch and verify ancestry (`exit 0` means nothing new to merge):
+   ```powershell
+   git fetch upstream
+   git merge-base --is-ancestor upstream/dev dev
+   ```
+3. Run upstream contact and hazard triage before merging:
+   ```powershell
+   python tools\release\check_upstream_merge.py
+   ```
+   Review every `product`/`windows`/`deleted` contact, Windows/MSVC/subprocess hazard, CTest
+   registration diff, and structural trigger (`CMakeLists.txt`, `types.h`, `sources.cmake`).
+4. Tag the exact pre-merge state so silent drops remain auditable even after merge conflicts settle:
+   ```powershell
+   git tag pre-merge-<short-sha> HEAD
+   ```
 
-### Windows-permanent (upstream will likely never fix these)
+### Stage 2 — Merge, resolve, and silent-drop audit
 
-These exist because this is the Windows/MSVC port. Upstream targets Linux; the conditions do not
-arise for them.
+1. Start the merge without auto-committing so gates inspect the unified diff first:
+   ```powershell
+   git merge --no-commit --no-ff upstream/dev
+   ```
+2. Resolve conflicts. When upstream modifies CMake test targets (`add_test` / `ninfer_add_*`), sync
+   `tools/release/test_baseline.json` and check whether `tools/scripts/test_v3_asan.cmd` or
+   `tools/scripts/test_v3_compute_sanitizer.cmd` need matching host/device test filter updates.
+3. While `MERGE_HEAD` is open, run both audits before committing:
+   ```powershell
+   python tools\release\check_upstream_merge.py --strict
+   python tools\release\check_port_delta.py --check --lost-since pre-merge-<short-sha>
+   ```
+   When `MERGE_HEAD` is open, `check_upstream_merge.py --strict` checks **unresolved working-tree
+   hazards** (against `HEAD`) plus `DROPPED` baseline entries rather than failing on already-fixed
+   incoming `MERGE_HEAD` lines. `check_port_delta.py` classifies zero-delta upstream paths as
+   `CONVERGED` (upstream landed the fix identically) or `DROPPED` (merge overwrote our delta with
+   upstream's tree). Restore every unintended `DROPPED` patch.
+4. Because `.githooks/pre-commit` enforces `check_port_delta.py --check` on every commit, record
+   any new upstream-owned divergence or verified `CONVERGED` cleanup in Stage 2 (and after any
+   intermediate fix commit that touches an upstream-owned file):
+   ```powershell
+   python tools\release\check_port_delta.py --write-baseline --lost-since pre-merge-<short-sha>
+   ```
+   Fill empty `review` (strictly `{windows, product, refactor, deleted}`) and `reason` fields in
+   `tools/release/port_delta_baseline.json`. `write_baseline()` refuses dropped `windows`/`product`
+   paths unless explicitly confirmed with `--accept-drop <path>` or `--accept-all-drops`.
+5. Note: `.githooks/pre-commit` checks tracked source-provenance consistency via
+   `check_lane_figures.py --source-only`; binary-digest freshness (`lane_fingerprint.py`) is deferred
+   until Stage 4 so intermediate merge/fix commits do not stamp stale hashes.
 
-| File | Patch | Commit |
-| --- | --- | --- |
-| `src/core/io/file.cpp` | bound the Win32 direct read to one `CreateFileW` plus a CRT handle (+100 lines of Windows path) | `da40626b`, `1d4c108c` |
-| `src/serve/http_transport.cpp` | `winsock2.h`/`mstcpip.h` include order and the `_WIN32` keepalive branch | `369e5be1`, `556b6e02` |
-| `CMakeLists.txt`, `src/CMakeLists.txt` | `WIN32_LEAN_AND_MEAN`, FFmpeg target decoupling, libcurl conditionality | `8d9a26f9`, `590ccfc8`, `b77d64bf` |
-| `tests/*` | MSVC portability: `<array>` for CTAD, `constexpr` on `std::sqrt`, fixture share mode | `24e8850d`, `7effcafb`, `d8117ed4`, `1d4c108c` |
-| `bench/context_cost/model_context_fixture.cpp` | `attention_pairs` divided through `ninfer::Uint128` instead of `__int128`, which MSVC x64 does not support - with it, every target in the benchmark tree failed to compile, so `NINFER_BUILD_BENCHMARKS=ON` could not build on Windows at all | `e9328d03` |
-| `src/runtime/engine/context_capacity.cpp` | the context-capacity budget product (added by upstream `e5e18b974`) computed through `ninfer::Uint128` instead of `unsigned __int128` | this merge |
-| `src/product/config/schema.cpp` | quantity parsing through `Uint128`; the multiply is done in 64 bits after the quotient is cast, which is the same value modulo 2^64 as upstream's 128-bit multiply-then-cast | `e16f2aef6` |
-| `apps/perplexity/report.cpp` | `gmtime_s` under `_WIN32` in `timestamp()`, which upstream moved out of `main.cpp`; MSVC has no `gmtime_r` | this merge |
-| `bench/models/qwen3_5/benchmarks.cmake`, `bench/models/qwen3_5/chat_render_bench.cpp`, `bench/README.md` | host-only chat-template render cost bench: reads a template, synthesizes its conversation, needs no artifact and no GPU | `c81e5bcf` |
-| `.codex/hooks.json`, `.codex/hooks/clang_format.py` | removed: upstream's Codex hook runs clang-format from a Linux path and is not usable on this port. A merge resolves the modify/delete silently as "deleted by us", so it stays removed by design rather than by accident — worth knowing, because an incoming change to it will not conflict and will not appear in the merge stat | `c49eed3b` |
+### Stage 3 — Unified runtime and consistency verification
 
-`src/core/uint128.h` is **ours only** — it does not exist upstream, so the `constexpr` work in
-`4df4d2e8` cannot conflict. It was mis-classified as upstream-owned in an earlier pass.
+Once C++/CUDA merges and fixes stabilize, run the full local merge gate once (requires
+`NINFER_TEST_ARTIFACT` set to an explicit `.ninfer` path and any running `ninfer-serve.exe`
+stopped):
 
-### Shared logic — reconcile on upstream contact
+```cmd
+tools\scripts\verify_merge.cmd
+```
 
-These touch mathematics, binding or planning that upstream also owns. **When upstream modifies one
-of these files, read our diff before merging.**
+This configures/builds `build/` (`ninfer-serve.exe`), runs `tools\scripts\test_v3.cmd` once (saving
+its log so `check_test_baseline.py --from-log` checks all 214 tests without running CTest twice),
+runs the host ASan subset (`tools\scripts\test_v3_asan.cmd`) and device compute-sanitizer subset
+(`tools\scripts\test_v3_compute_sanitizer.cmd`), and runs `check_lane_figures.py --serve
+build\apps\ninfer-serve.exe` (failing on exit code >= 2, and printing Stage 4 `[NEXT]` steps if
+exit code 1 shows `ninfer-serve.exe`'s hash changed).
 
-| File | Our change | Commit | Risk |
-| --- | --- | --- | --- |
-| `src/models/qwen3_5/load/dflash2.cpp` | bind selector codebooks and QKV format-agnostically (+10/-4) | `45387ec5`, `9898ecb1` | **highest** — upstream may tighten the binding we relaxed |
-| `src/models/qwen3_5/execution/parameters.cpp` | derive draft context row offsets from the draft geometry (+11/-2) | `985907e0` | high — a geometry fix upstream may make differently |
-| `src/ops/linear/swiglu/nvfp4/shapes/n34816_k5120/` | `Nvfp4Geometry<34816,5120>` for the A16Only gate/up workspace; A16 beyond T=16 (+24/-4) | `9e0ce8d7`, `fb141405` | medium — workspace shape, upstream may retune |
-| `src/ops/linear/kernels/nvfp4/nvfp4_a4_tma.cuh` | pass the W4A4 TMA descriptor by value so it survives graph capture | `1218d574` | medium — see `ninfer-tma-descriptor-graph-capture.md` |
-| `third_party/llama-jinja/jinja/runtime.cpp` | take `get_builtins()` by reference in `try_builtin_func`; the vendored copy took the type's static filter map by value and copied it on every filter application, ~1374 of them for a 229-message prompt | *(this worktree)* | low — an efficiency fix with byte-identical output, measured at 77.5 ms to 71.4 ms on the render bench. Upstream's own copy of the vendored file carries the same line, so it is a candidate to send them rather than a divergence to defend |
+### Stage 4 — End-of-wave fingerprint, docs fold, and baseline update
 
-### Already reconciled
+After the last C++/CUDA or profile edit of the merge wave (never mid-wave):
 
-`src/models/qwen3_5/load/dflash.cpp`, `weights.h` and the fused-binding removal in `9898ecb1` are
-settled: upstream was correct and our earlier fused binding was the divergence. Nothing to watch.
-See the README for the full account.
+1. Fingerprint the built server and fold derived lane/doc tables and launchers once:
+   ```powershell
+   python tools\bench\lane_fingerprint.py
+   python tools\release\fold_lane_figures.py --apply
+   python tools\release\fold_doc_figures.py --apply
+   python tools\release\make_launchers_v3.py
+   python tools\release\check_lane_figures.py --serve build\apps\ninfer-serve.exe
+   python tools\release\check_profile_consistency.py
+   ```
+2. If Stage 4 or late fixes touched any upstream-owned path, refresh the baseline while keeping
+   `pre-merge-<short-sha>` active until this step finishes:
+   ```powershell
+   python tools\release\check_port_delta.py --write-baseline --lost-since pre-merge-<short-sha>
+   ```
+3. Run `tools\scripts\verify_as_ci.cmd`, delete `pre-merge-<short-sha>`, and commit on `dev`.
 
-The accurate silu in the NVFP4 SwiGLU is settled the same way, from the other direction. This port
-landed it before upstream did, on contract and oracle grounds rather than scores; upstream restored
-it in `c4ae8a9c` and measured the same conclusion (4.617111902 with the approximation against
-4.615642116 with silu on the full ninfer-ppl-1m-v1 corpus). `src/ops/common/math.cuh` is therefore
-identical between `dev` and upstream, and the only remaining difference in
-`src/ops/linear/swiglu/nvfp4/tma_launch.h` is the port's own descriptor-by-value fix (`1218d574`) plus the
-comment recording why the accurate activation is kept.
+## Common Windows merge traps
 
-## Two upstream issues we had fixed, now closed upstream
-
-`#251` (prefix reuse stops after the checkpoint budget) and `#229` (5 ms materialization budget
-forces root re-prefill) were fixed in this tree by `d05ee90a` and `e92cd9d7`. **Upstream closed both
-on 2026-10-29** with the context-cache rewrite (`366`, `bea5a04ec` and `2cf044529`), and the
-`458863be2` merge takes that rewrite:
-
-- `src/runtime/engine/context_cache/materialization_budget.h` is **gone** from upstream and from this
-  tree. The port's scaled-grant fix went with the file it lived in; the grant policy is upstream's.
-  The port has not re-applied it, because its subject (a flat 5 ms cap) no longer exists. Nothing in
-  the merged tree references it.
-- `src/runtime/engine/context_cache/resource_manager.h` still carries the port's one semantic line:
-  `release_unreferenced` returns instead of throwing when Native refuses a release, because the throw
-  reaches a `noexcept` engine path and becomes `std::terminate`. Upstream's rewrite did not change
-  that call site, so the guard is kept as a safety net; it is not a behaviour claim about #251.
-
-The port's `resource_manager.h` reclaim-at-admission work (`d05ee90a`) is also gone with upstream's
-rewritten manager. Nothing in the merged tree references `can_release_continuation` or the old
-reclaim, so the port's replacement is upstream's, by contract precedence.
-
-## Procedure when pulling an upstream release
-
-1. `git fetch upstream && git merge-base --is-ancestor upstream/master dev` — confirm the new tip
-   is not already contained.
-2. `git diff --stat upstream/master dev` — the file list above should be the only overlap.
-3. For each **shared logic** file in the new upstream range, read our diff before merging:
-   `git diff upstream/master dev -- <file>`.
-4. Re-run the suite and the release gate. The gate is the authority, not the merge result.
-5. If upstream fixed `#229`/`#251`, decide explicitly: keep ours, take theirs, or combine — and
-   record which in the commit message.
+* **`__int128` / `unsigned __int128`**: MSVC x64 rejects both; replace with `ninfer::Uint128` (`src/core/uint128.h`).
+* **POSIX time / socket / stdio calls**: `gmtime_r` -> `gmtime_s`, `SO_REUSEADDR` -> `_WIN32` `SO_EXCLUSIVEADDRUSE`, `<winsock2.h>` before `<windows.h>`.
+* **Python subprocess encoding**: Any new `subprocess.run(..., text=True)` or `Popen` in `tools/` or `tests/` must specify `encoding="utf-8"` (`check_subprocess_encoding.py`).
+* **File locks during builds**: Stop any running `ninfer*` server before building (`LNK1104`).
+* **Merge-state integrity**: Never run `git stash` while `MERGE_HEAD` is open (it drops merge state and hides silent-revert context).

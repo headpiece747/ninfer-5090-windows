@@ -154,6 +154,23 @@ def main() -> int:
             print("  Fix the regression, or pass --skip-test-gate to accept it deliberately.")
             return 1
 
+    print("  profiles   : running tools/release/check_profile_consistency.py")
+    profiles_gate = subprocess.run(
+        [sys.executable, str(Path(__file__).resolve().parent / "check_profile_consistency.py")],
+        cwd=REPO, check=False)
+    if profiles_gate.returncode != 0:
+        print("  RELEASE REFUSED: profile tables, launchers, or docs disagree with profiles.py.")
+        return 1
+
+    print("  figures    : running tools/release/check_lane_figures.py --serve build\\apps\\ninfer-serve.exe")
+    figures_gate = subprocess.run(
+        [sys.executable, str(Path(__file__).resolve().parent / "check_lane_figures.py"),
+         "--serve", str(BUILD / "ninfer-serve.exe")],
+        cwd=REPO, check=False)
+    if figures_gate.returncode != 0:
+        print("  RELEASE REFUSED: lane_figures.json / MEASURED_ENGINE do not match the packaged binary.")
+        return 1
+
     print("  cache hold : running tools/release/check_cache_capacity.py")
     cache = subprocess.run(
         [sys.executable, str(Path(__file__).resolve().parent / "check_cache_capacity.py")],
