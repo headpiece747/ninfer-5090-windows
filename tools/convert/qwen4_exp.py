@@ -558,10 +558,15 @@ def build_model(
             layer_types=["indexed_attention"],
         )
         records["mtp"] = {"config": m, "target": "text"}
+    default_template = (
+        Path(__file__).resolve().parents[1] / "chat_templates" / "qwen3_8_flash_next.jinja"
+    )
+    if not default_template.exists():
+        default_template = (
+            Path(__file__).resolve().parents[2] / "chat_templates" / "qwen3_8_flash_next.jinja"
+        )
     overrides = {
-        "chat_template.jinja": Path(__file__).resolve().parents[1]
-        / "chat_templates"
-        / "qwen3_8_flash_next.jinja",
+        "chat_template.jinja": default_template,
         **(resource_overrides or {}),
     }
     refs, res, count, special = load_qwen_resources(

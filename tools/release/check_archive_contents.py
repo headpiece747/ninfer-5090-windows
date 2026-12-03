@@ -60,9 +60,11 @@ REQUIRED = [
     "NOTICE",
     "SHA256SUMS",
     "FFMPEG-LICENSE.txt",
+    "FFMPEG-GPL3-LICENSE.txt",
     "chat_templates/LICENSE",
     "chat_templates/qwen3_6.jinja",
     "chat_templates/qwen3_8.jinja",
+    "chat_templates/qwen3_8_flash_next.jinja",
 ]
 
 

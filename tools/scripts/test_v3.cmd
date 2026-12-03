@@ -54,10 +54,10 @@ echo BUILD_EXIT=%BUILD_EXIT%
 if not "%BUILD_EXIT%"=="0" exit /b %BUILD_EXIT%
 
 echo === STAGE FFMPEG RUNTIME DLLS ===
-xcopy /y /q ffmpeg\bin\*.dll build-test\tests\ >nul
-copy /y jpeg\bin\*.dll build-test\tests\ >nul
-xcopy /y /q ffmpeg\bin\*.dll build-test\apps\ >nul
-copy /y jpeg\bin\*.dll build-test\apps\ >nul
+xcopy /y /q ffmpeg\bin\*.dll build-test\tests\ >nul || exit /b 1
+copy /y jpeg\bin\*.dll build-test\tests\ >nul || exit /b 1
+xcopy /y /q ffmpeg\bin\*.dll build-test\apps\ >nul || exit /b 1
+copy /y jpeg\bin\*.dll build-test\apps\ >nul || exit /b 1
 
 REM --schedule-random because order-dependence is a real bug class here: a test that decorates itself
 REM with an environment variable poisoned every test after it on 2026-09-25 (the empty NINFER_CUDA_SYNC

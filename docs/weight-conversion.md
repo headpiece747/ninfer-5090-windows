@@ -37,8 +37,10 @@ set MKL_NUM_THREADS=4
 ## Start with an official recipe
 
 Source-weight conversion requires the maintained Python environment (see
-[Which Python](#which-python)) with PyTorch and NumPy. It uses CUDA
-by default; `--device cpu` selects CPU conversion. The input paths below are placeholders for your
+[Which Python](#which-python)) with PyTorch, NumPy, and Safetensors. It uses CUDA
+by default (grouped quantization compiles a small PyTorch CUDA extension at runtime, requiring
+the CUDA Toolkit `nvcc`, MSVC `cl.exe`, and `ninja` on `PATH`); `--device cpu` selects pure-CPU
+conversion with no compiler toolchain required. The input paths below are placeholders for your
 local checkpoint directories.
 
 For Qwen3.6-27B floating-point source weights:

@@ -20,7 +20,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from make_launchers_v3 import render  # noqa: E402
+from make_launchers_v3 import quote_batch_token, render  # noqa: E402
 from profiles import MEASURED_ENGINE, PROFILES, QUASAR, NVFP4FULL, cli_args, launcher_args, template_path  # noqa: E402
 from v3_profile_matrix import build_args  # noqa: E402
 from bench_opencode_settings import PROFILES as BENCH_PROFILES  # noqa: E402
@@ -74,7 +74,7 @@ def main() -> int:
           "launcher_args" in harness,
           "the harness must render the profile's own flag list, not rebuild one")
     for name in ("v3_profile_matrix.py", "check_host_kv.py", "probe_reasoning_effort.py",
-                 "bench_opencode_settings.py"):
+                 "bench_opencode_settings.py", "check_cache_capacity.py"):
         body = read(WT / "tools" / "release" / name)
         check(f"{name} starts Serve with the lane's environment",
               "launcher_environment(" in body,
@@ -284,14 +284,12 @@ def main() -> int:
             check(f"the probe emits {flag} even though it varies it", flag in probe_flags)
         # And the other half of the same class: a flag that leaves the invariant list entirely is
         # dropped by the probe while the launchers keep it -- which is how kv-dtype silently stopped
-        # being passed at all. Assert the probe's flag set covers a launcher's, allowing the flags it
-        # deliberately varies and --extra-state-slots, which the probe omits because the server's
-        # default is the value every launcher ships (1); that omission is noted rather than fixed here.
+        # being passed at all. Assert the probe's flag set covers a launcher's, allowing only the
+        # flags the probe varies or binds for serving identity.
         launcher_profile = next(p for p in PROFILES if p["file"] == "start_quasar_v3_dflash2_vision.bat")
         launcher_flags = {token for token in launcher_args(launcher_profile) if token.startswith("--")}
         varied = {"--context-capacity", "--kv-dtype", "--spec", "--draft-tokens", "--max-context",
-                  "--proposal-head", "--vision", "--host", "--port", "--model-id",
-                  "--extra-state-slots"}
+                  "--proposal-head", "--vision", "--host", "--port", "--model-id"}
         missing = launcher_flags - probe_flags - varied
         check("the probe covers every launcher flag it does not vary", not missing,
               f"missing {sorted(missing)}")
@@ -357,8 +355,9 @@ def main() -> int:
     mtp4 = next(p for p in PROFILES if "mtp4" in p["file"])
     line = next((l for l in env.splitlines() if l.startswith('set "QUASAR_ARGS=')), "")
     tokens = line.split("QUASAR_ARGS=", 1)[1].rstrip('"').split() if line else []
-    check("QUASAR_ARGS matches the CLI flag set", tokens == cli_args(mtp4),
-          f"{len(tokens)} tokens against {len(cli_args(mtp4))} generated")
+    expected_cli = [quote_batch_token(t) for t in cli_args(mtp4)]
+    check("QUASAR_ARGS matches the CLI flag set", tokens == expected_cli,
+          f"{len(tokens)} tokens against {len(expected_cli)} generated")
     for flag in ("--vision", "--proposal-head", "--prefill-chunk", "--max-context",
                  "--context-capacity", "--kv-dtype"):
         check(f"QUASAR_ARGS passes {flag}", flag in tokens)

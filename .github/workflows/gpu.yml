@@ -97,13 +97,30 @@ jobs:
           if (-not (Test-Path 'ffmpeg\bin\avformat-*.dll')) { throw 'C:\AI\ffmpeg has no bin\ DLLs to stage' }
           Write-Host 'staged C:\AI\ffmpeg into the checkout'
 
+      - name: stage the libjpeg-turbo tree the build needs
+        shell: powershell
+        run: |
+          if (Test-Path 'jpeg\include\jpeglib.h') {
+            Write-Host 'jpeg already staged in the workspace'
+            exit 0
+          }
+          foreach ($candidate in @('C:\AI\jpeg', 'C:\AI\ninfer-v3-windows\jpeg')) {
+            if (Test-Path "$candidate\include\jpeglib.h") {
+              Copy-Item -Recurse -Force $candidate 'jpeg'
+              if (-not (Test-Path 'jpeg\bin\jpeg*.dll')) { throw "$candidate has no bin\ DLLs to stage" }
+              Write-Host "staged $candidate into the checkout"
+              exit 0
+            }
+          }
+          throw 'no libjpeg-turbo tree: stage jpeg/ (run build_windows.bat or place C:\AI\jpeg on the runner)'
+
       - name: the suite (configure, build, ctest with --schedule-random)
         # shell: cmd, because this block is cmd: a `run:` on Windows defaults to PowerShell, and
         # `REM` is a ParserError there. The first version of this step shipped without it and failed
         # in 15 seconds -- the trap is silent until the job runs.
         shell: cmd
         env:
-          # The artifact belongs on THIS step, not only on the gate: the four required real-model
+          # The artifact belongs on THIS step, not only on the gate: the 17 required real-model
           # tests skip without it, and the gate then fails on missing coverage rather than on a
           # regression. The recipe's configure also needs the project's Python, because it passes
           # -DPython3_EXECUTABLE so that ninfer_json_schema_oracle_test runs where its declared
@@ -115,10 +132,12 @@ jobs:
           REM a fresh workspace has no build-test/.gate-cache.json, so without --from-log the gate
           REM would run the whole suite a second time (~7 minutes of the card, and a second chance
           REM for a flake to fail the gate). `type` keeps the log visible in the job output.
-          cmd /c tools\scripts\test_v3.cmd > "%TEMP%\test_v3.log" 2>&1
+          call tools\scripts\test_v3.cmd > "%TEMP%\test_v3.log" 2>&1
+          set "SUITE_RC=%ERRORLEVEL%"
           type "%TEMP%\test_v3.log"
+          exit /b %SUITE_RC%
 
-      # The artifact is outside the checkout: the four required real-model tests read
+      # The artifact is outside the checkout: the 17 required real-model tests read
       # C:\AI\models, which is why this runs here rather than anywhere else.
       - name: baseline gate
         shell: cmd
@@ -151,4 +170,5 @@ jobs:
       # specific kernel is under suspicion rather than run as routine coverage.
       - name: compute-sanitizer (small device subset)
         if: github.event_name == 'workflow_dispatch'
-        run: cmd /c tools\scripts\test_v3_compute_sanitizer.cmd
+        shell: cmd
+        run: call tools\scripts\test_v3_compute_sanitizer.cmd

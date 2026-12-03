@@ -47,7 +47,7 @@ BODY = (
 )
 
 
-from engine import kill_servers, stop_engine  # noqa: E402
+from engine import kill_servers, stop_engine, wait_ready  # noqa: E402
 
 
 def main() -> int:
@@ -56,28 +56,21 @@ def main() -> int:
     kill_servers()
     time.sleep(3)
     log = Path(r"C:\AI\bench") / f"hostkv_{host_mib}.txt"
+    log.parent.mkdir(parents=True, exist_ok=True)
     # The profile's shipped flags, with this harness's own port and model id. The quota under test is
     # appended, since it is what this script varies.
     args = [EXE, MODEL] + launcher_args(PROFILE, port=PORT, model_id=MODEL_ID) + [
         "--host-cache-capacity", f"{host_mib}MiB"]
     handle = log.open("w", encoding="utf-8", errors="replace")
+    flags = subprocess.CREATE_NEW_PROCESS_GROUP if sys.platform == "win32" else 0
     proc = subprocess.Popen(args, cwd=CWD, stdin=subprocess.DEVNULL, stdout=handle,
                             stderr=subprocess.STDOUT,
-                            env=launcher_environment(PROFILE))
-    ready = False
-    for _ in range(120):
-        if proc.poll() is not None:
-            break
-        try:
-            with urllib.request.urlopen(f"{BASE}/v1/models", timeout=5) as r:
-                r.read()
-            ready = True
-            break
-        except Exception:  # noqa: BLE001
-            time.sleep(2)
+                            env=launcher_environment(PROFILE),
+                            creationflags=flags)
+    ready = wait_ready(PORT, proc, timeout=240)
     if not ready:
         print(f"   host-cache-capacity={host_mib}MiB: FAILED TO START")
-        stop_engine(proc)
+        stop_engine(proc, handle)
         return 1
 
     cache_line = ""
@@ -114,7 +107,7 @@ def main() -> int:
     print(f"   host-context-mib={host_mib:<6} hits {hits}/5  "
           f"token hit rate {rate:5.1f}%   | {tail[:60]}")
 
-    stop_engine(proc)
+    stop_engine(proc, handle)
     return 0
 
 

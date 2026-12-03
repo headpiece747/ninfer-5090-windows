@@ -1,4 +1,44 @@
-# NInfer Windows v1.2.6 (RTX 5090)
+# NInfer Windows v1.2.7 (RTX 5090)
+
+## What changed in 1.2.7
+
+A patch release over the five shipped Qwen3.8-27B `.v3.ninfer` images / eight launchers,
+bringing upstream `Neroued/ninfer@dev` up to date (`d9ad9dea4`..`22c225b60`) alongside Windows
+memory-headroom calibration, licensing completeness, and end-user packaging fixes on engine
+`68ccd9201a13`:
+
+- **Upstream Synchronization (`d9ad9dea4`..`22c225b60`) & Port Alignment**: Synchronized model,
+  op, runtime, and HTTP server implementations cleanly with `Neroued/ninfer@dev` (`0` commits ahead on
+  `upstream/dev`), keeping `src/models/` and `src/serve/` free of unreviewed divergence while
+  retaining only Windows/MSVC portability and documented `port_delta_baseline.json` `product`
+  entries.
+- **WDDM Headroom Bump & Virtual Commit Resilience**: Raised launcher `--memory-headroom` to
+  `1536MiB` (`295,609-403,701` KV tokens across all eight lanes, `1.24-1.41 GiB` free VRAM) and
+  hardened server/harness recovery around `cudaMallocHost` pagefile commits on 48 GiB hosts
+  (`README.md` documents the `>=16 GiB` / system-managed pagefile recommendation).
+- **Release Packaging, Licensing & Converter Portability**:
+  - Accompanied the LGPL v3 FFmpeg DLLs with both `FFMPEG-LICENSE.txt` (GNU LGPL v3) and
+    `FFMPEG-GPL3-LICENSE.txt` (GNU GPL v3, per LGPL v3 §4(b)), and completed third-party notices in
+    `NOTICE` (XGrammar/dlpack/picojson, toml++, libjpeg-turbo 3.2.0, FFmpeg LGPL v3, and copyright
+    years).
+  - Quoted `%` path variables (`--chat-template "%TEMPLATE%"`) in all eight generated `.bat`
+    launchers and `launcher_env.bat` so archives extracted into directories containing spaces boot
+    cleanly.
+  - Added `--device {cuda,cpu}` and dependency preflight checks to `build_model.py` (before multi-GB
+    Hugging Face downloads), updated `download_model.bat`, documented CUDA/MSVC/Ninja JIT
+    requirements in `docs/weight-conversion.md`, added a staged `chat_templates/` lookup fallback in
+    `tools/convert/qwen4_exp.py`, and clarified OpenAI `thinking_budget` vs Anthropic
+    `thinking.budget_tokens` behavior in `docs/serving.md`.
+- **Gate & CI Hardening**: Fixed `tools/release/check_test_baseline.py` timeout detection,
+  `tools/release/soak.py` 4xx/5xx error accounting and prefix-reuse prompt cadence,
+  `tools/release/check_cache_capacity.py` / `probe_reasoning_effort.py` / `v3_profile_matrix.py`,
+  `tools/scripts/test_v3_compute_sanitizer.cmd` `jpeg62.dll` staging and error propagation, and
+  `.github/workflows/gpu.yml` suite exit-code propagation and PowerShell/cmd shell declaration.
+- **Verification**: `233` CTest targets (`223` executed & passed, `7` optional skipped for non-product
+  `Qwen4Exp`/`Inkling2`/CLI-arg tests, `3` expected baselined failures on `qwen3_5` `dflash`/`moe`/`moe_offload`
+  with `qwen3_8_27b_nvfp4qat.v3.ninfer`; `check_test_baseline.py` reports `230/233`), `check_test_mutation.py` (`MUTATION_EXIT=0`), `8` host ASan tests clean (`FAILED=0`), `5`-test `compute-sanitizer --tool memcheck` subset clean (`68`, `73`, `366`, `35`, `219` cases), `8/8` live launchers verified (`295,609-403,701` KV tokens, text & image HTTP `200`), `3.0 min` live `soak.py` (`309` requests, `0` failures, `99.6%` multi-turn prefix reuse), `5/5` cache capacity hold (`98.5%`), and extracted archive acceptance from a spaced path (`build_model --list`, `tools.convert --help`, live chat HTTP `200`) on engine `68ccd9201a13` (archive size and SHA-256 recorded in `docs/designs/release-v1.2.7/plan.md`).
+
+---
 
 ## What changed in 1.2.6
 
@@ -56,6 +96,8 @@ engine's own record.
 was **+7.8 %** against the previous table (range +3.4 % to +10.3 %), and that is the instrument's session
 condition, not an engine speedup: the same binary reads 6-10 % apart between sessions on this card. Treat the
 decode column as that window's reading. Acceptance moved 0.1-1.2 points on five lanes, inside the same spread.
+
+---
 
 ## What changed in 1.2.3
 
@@ -272,7 +314,7 @@ that earlier builds shipped.
 | Launcher | Artifact | Spec | Vision | Context | Decode | Draft accept |
 | --- | --- | --- | --- | --- | --- | --- |
 | `start_quasar_v3_dflash2_vision.bat` | QUASAR QAT | DFlash2 (7) | yes | 262,144 | **375 tok/s** | 59.9% |
-| `start_quasar_v3_mtp4_vision.bat` | QUASAR QAT | MTP (4) | yes | 262,144 | **225 tok/s** | 56.1% |
+| `start_quasar_v3_mtp4_vision.bat` | QUASAR QAT | MTP (4) | yes | 262,144 | 225 tok/s | 56.1% |
 | `start_ninfer_v3_dflash2_vision.bat` | NVFP4-full no-ex | DFlash2 (9) | yes | 262,144 | **279 tok/s** | 32.8% |
 | `start_ninfer_v3_mtp4_vision.bat` | NVFP4-full | MTP (4) | yes | 262,144 | 195 tok/s | 60.8% |
 | `start_swift_v3_dflash2_vision.bat` | Swift 1.5 | DFlash2 (7) | yes | 262,144 | **389 tok/s** | 63.5% |
@@ -362,8 +404,8 @@ is documented engine behaviour rather than a defect: acceptance compares a propo
 against the target argmax for its verify column, and the maintainer notes state that
 speculation "does not impose token or logits equality between different quantization,
 prefill or kernel paths" — the batched verify kernel is not the single-token decode path,
-so a near-tie can flip. Speculation measured roughly 2.3-4.1x faster across the current lanes
-(206.6-389.3 tok/s across all eight shipped profiles vs 80.1-84.8 tok/s non-speculative baseline).
+so a near-tie can flip. Speculation measured roughly 2.3-4.6x faster across the current lanes
+(195.0-389.4 tok/s across all eight shipped profiles vs 80.1-84.8 tok/s non-speculative baseline).
 
 ## Fixed in 1.1.0
 
@@ -399,7 +441,7 @@ so a near-tie can flip. Speculation measured roughly 2.3-4.1x faster across the 
 ## Known limitations
 
 - Every shipped profile reaches the full 262,144 context with Vision on the current five-image
-  product (`295,432-403,701` KV token capacity verified with `--memory-headroom 1536MiB` across all
+  product (`295,609-403,701` KV token capacity verified with `--memory-headroom 1536MiB` across all
   eight launchers on engine `68ccd9201a13`). Earlier builds had capped the retired NVFP4 image
   because it carried 19.7 GiB of device weights.
 - **Upstream tracks an intermittent CUDA illegal-access failure under sustained MTP use**
@@ -416,7 +458,7 @@ maintainer's machine and never released — their archives are in the local rele
 published list reads `1.0.0, 1.0.3, ...`. Nothing was withdrawn, and `1.0.0` is unaffected.
 
 Historically, `v1.2.0` followed `v1.1.0` directly (merging the `1.2.0` and `1.3.0` drafts so there was no
-`1.1.0 -> 1.3.0` gap). Following that rule, `v1.2.6` follows `v1.2.5`:
+`1.1.0 -> 1.3.0` gap). Following that rule, `v1.2.7` follows `v1.2.6`:
 
 Patch numbers carry fixes and upstream syncs over the shipped profile set; a minor number carries a
 new artifact line, which is what `1.1.0` was (the v3 container, the measured profile table, and the

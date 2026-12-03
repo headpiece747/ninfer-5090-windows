@@ -11,6 +11,7 @@ Exit code 1 if fewer than four of the five resends reuse anything.
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -23,14 +24,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import profiles  # noqa: E402
+from engine import kill_servers, stop_engine, wait_ready  # noqa: E402
 from tools.ninfer_serve.request_log import records  # noqa: E402
+from v3_profile_matrix import wait_free, wait_host_memory  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[2]
 SERVE = REPO / "build" / "apps" / "ninfer-serve.exe"
 SERVE_FALLBACK = Path(r"C:\AI\ninfer-v3-windows\build\apps\ninfer-serve.exe")
-MODEL = Path(r"C:\AI\models\qwen3_8_27b_nvfp4qat.v3.ninfer")
+DEFAULT_MODEL = Path(r"C:\AI\models\qwen3_8_27b_nvfp4qat.v3.ninfer")
 LOG = Path(tempfile.gettempdir()) / "opencode" / "check_cache_capacity.jsonl"
+SERVER_LOG = Path(tempfile.gettempdir()) / "opencode" / "check_cache_capacity.server.log"
 MODEL_ID = "qwen3.8-27b-quasar-v3-dflash2-vision"
+PROBE_PORT = 8115
 REQUIRED_HITS = 4
 
 WORDS = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel", "india", "juliet"]
@@ -62,23 +67,42 @@ def send(port: int, tag: int) -> None:
 
 def main() -> int:
     serve = SERVE if SERVE.exists() else SERVE_FALLBACK
+    model_env = os.environ.get("NINFER_TEST_ARTIFACT", "").strip()
+    model = Path(model_env) if model_env else DEFAULT_MODEL
     profile = profiles.by_model_id(MODEL_ID)
-    port = int(profile["port"])
-    LOG.unlink(missing_ok=True)
-    argv = [str(serve), str(MODEL)] + profiles.launcher_args(profile) + [
+    port = PROBE_PORT
+    LOG.parent.mkdir(parents=True, exist_ok=True)
+    argv = [str(serve), str(model)] + profiles.launcher_args(profile, port=port) + [
         "--request-log-jsonl", str(LOG)]
-    server = subprocess.Popen(argv, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    env = profiles.launcher_environment(profile)
+    flags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
+
+    kill_servers()
+    wait_free()
+    wait_host_memory()
+    server: subprocess.Popen | None = None
+    log_handle = None
+    ready = False
     try:
-        for _ in range(60):
-            time.sleep(2)
-            try:
-                with urllib.request.urlopen(
-                        "http://127.0.0.1:%d/health" % port, timeout=3) as probe:
-                    if probe.status == 200:
-                        break
-            except (urllib.error.URLError, OSError):
-                continue
-        else:
+        for attempt in range(5):
+            LOG.unlink(missing_ok=True)
+            log_handle = SERVER_LOG.open("w", encoding="utf-8", errors="replace")
+            server = subprocess.Popen(
+                argv, stdout=log_handle, stderr=subprocess.STDOUT, env=env, creationflags=flags
+            )
+            ready = wait_ready(port, server, timeout=180)
+            if ready:
+                break
+            text = SERVER_LOG.read_text(encoding="utf-8", errors="replace") if SERVER_LOG.exists() else ""
+            stop_engine(server, log_handle)
+            server = None
+            log_handle = None
+            if "cudaMallocHost: out of memory" not in text or attempt == 4:
+                break
+            time.sleep(5 * (attempt + 1))
+            wait_free()
+            wait_host_memory()
+        if not ready:
             print("  FAIL: the server did not become ready")
             return 1
 
@@ -103,11 +127,8 @@ def main() -> int:
         print("  PASS")
         return 0
     finally:
-        server.terminate()
-        try:
-            server.wait(timeout=30)
-        except subprocess.TimeoutExpired:
-            server.kill()
+        stop_engine(server, log_handle)
+        wait_host_memory()
 
 
 if __name__ == "__main__":

@@ -29,6 +29,7 @@ override deliberately.
 from __future__ import annotations
 
 import hashlib
+import os
 import shutil
 import subprocess
 import sys
@@ -145,13 +146,24 @@ def main() -> int:
     if skip_gate:
         print("  test gate  : SKIPPED (--skip-test-gate)")
     else:
+        gate_env = os.environ.copy()
+        default_artifact = r"C:\AI\models\qwen3_8_27b_nvfp4qat.v3.ninfer"
+        if not gate_env.get("NINFER_TEST_ARTIFACT") and Path(default_artifact).exists():
+            gate_env["NINFER_TEST_ARTIFACT"] = default_artifact
         print("  test gate  : running tools/release/check_test_baseline.py")
         gate = subprocess.run(
             [sys.executable, str(Path(__file__).resolve().parent / "check_test_baseline.py")],
-            cwd=REPO, check=False)
+            cwd=REPO, env=gate_env, check=False)
         if gate.returncode != 0:
             print("  RELEASE REFUSED: the suite regressed against the recorded baseline.")
             print("  Fix the regression, or pass --skip-test-gate to accept it deliberately.")
+            return 1
+        print("  mutation   : running tools/release/check_test_mutation.py")
+        mutation = subprocess.run(
+            [sys.executable, str(Path(__file__).resolve().parent / "check_test_mutation.py")],
+            cwd=REPO, check=False)
+        if mutation.returncode != 0:
+            print("  RELEASE REFUSED: an Op perturbation test failed to catch its mutation.")
             return 1
 
     print("  profiles   : running tools/release/check_profile_consistency.py")
@@ -219,13 +231,19 @@ def main() -> int:
                 (dest / name).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(source, dest / name)
                 total += source.stat().st_size
-    # The DLLs are LGPL, so their licence text has to travel with them.
+    # The DLLs are LGPL v3, so both LGPL v3 and its companion GPL v3 licence texts travel with them.
     ffmpeg_license = REPO / "ffmpeg" / "LICENSE.txt"
     if ffmpeg_license.exists():
         shutil.copy2(ffmpeg_license, stage / "FFMPEG-LICENSE.txt")
         total += ffmpeg_license.stat().st_size
     else:
         missing.append("ffmpeg/LICENSE.txt (the runtime DLLs' licence text)")
+    ffmpeg_gpl_license = Path(__file__).resolve().parent / "FFMPEG-GPL3-LICENSE.txt"
+    if ffmpeg_gpl_license.exists():
+        shutil.copy2(ffmpeg_gpl_license, stage / "FFMPEG-GPL3-LICENSE.txt")
+        total += ffmpeg_gpl_license.stat().st_size
+    else:
+        missing.append("tools/release/FFMPEG-GPL3-LICENSE.txt (GPL v3 companion for LGPL v3)")
 
     if missing:
         print("  MISSING:")

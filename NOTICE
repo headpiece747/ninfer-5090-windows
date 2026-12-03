@@ -27,7 +27,7 @@ This product includes software developed by:
 This product contains modifications developed by headpiece747 to support:
 - Native Windows 11 MSVC compilation (Visual Studio 2022/2026 + CUDA 13.3)
 - Windows C-runtime compatibility patches (random number generation, thread-safe time, /FS compiler flags)
-- FP8, NVFP4, and K8V4 KV cache, Multi-Token Prediction (MTP5), and DFlash2 speculative decoding execution profiles on NVIDIA GeForce RTX 5090
+- FP8, NVFP4, and K8V4 KV cache, Multi-Token Prediction (MTP4 / MTP5), and DFlash2 speculative decoding execution profiles on NVIDIA GeForce RTX 5090
 - Automated Windows dependency management and FFmpeg integration
 
 ========================================================================
@@ -72,20 +72,20 @@ Third-Party Software and Attributions:
 ========================================================================
 
 1. cpp-httplib
-   Copyright (c) 2024 Yuji Hirose
+   Copyright (c) 2017 yhirose
    License: MIT
 
-2. JSON for Modern C++ (nlohmann/json)
-   Copyright (c) 2013-2022 Niels Lohmann
+2. JSON for Modern C++ (nlohmann/json, version 3.12.0)
+   Copyright (c) 2013-2025 Niels Lohmann
    License: MIT
 
 3. utf8proc
-   Copyright (c) 2014-2021 Public Software Group e.V. and contributors
-   Copyright (c) 2009-2013 Steven G. Johnson, Jiahao Chen, Tony Kelman
-   License: MIT
+   Copyright (c) 2014-2021 by Steven G. Johnson, Jiahao Chen, Tony Kelman, Jonas Fonseca, and contributors
+   Copyright (c) 2009, 2013 Public Software Group e.V., Berlin, Germany
+   License: MIT (plus Unicode License Agreement, third_party/utf8proc/LICENSE.md)
 
-4. spdlog (Fast C++ logging library)
-   Copyright (c) 2016 Gabi Melman
+4. spdlog (Fast C++ logging library; uses fmt under MIT)
+   Copyright (c) 2016 - present, Gabi Melman and spdlog contributors
    License: MIT
 
 5. llama-jinja (chat template engine, vendored from llama.cpp)
@@ -103,19 +103,35 @@ Third-Party Software and Attributions:
 
 8. FFmpeg Windows Shared Binaries (used in multimodal / vision builds)
    Developed by the FFmpeg developers (https://ffmpeg.org/)
-   Binaries from BtbN/FFmpeg-Builds (https://github.com/BtbN/FFmpeg-Builds), LGPL v2.1 variant.
-   The build downloads the LGPL variant so no GPL component enters the release archive, and the
-   archive ships this notice beside the DLLs.
+   Binaries from BtbN/FFmpeg-Builds (https://github.com/BtbN/FFmpeg-Builds), LGPL v3 variant.
+   The build downloads the `lgpl` variant (`ffmpeg/LICENSE.txt`, GNU LGPL v3) so no GPL-only codec
+   component enters the release archive; per LGPL v3 section 4(b), the archive ships both
+   `FFMPEG-LICENSE.txt` (GNU LGPL v3) and `FFMPEG-GPL3-LICENSE.txt` (GNU GPL v3) beside the DLLs.
 
 9. DFlash2 Speculative Decoding Architecture (z-lab/Qwen3.8-27B-DFlash2)
    Developed by z-lab contributors (https://huggingface.co/z-lab)
    License: Apache License 2.0
 
+10. XGrammar
+    Copyright (c) 2024 by XGrammar Contributors
+    License: Apache License 2.0 (third_party/xgrammar/LICENSE, third_party/xgrammar/NOTICE).
+    Includes dlpack (Apache License 2.0, third_party/xgrammar/3rdparty/dlpack/LICENSE) and picojson
+    (Copyright 2009-2010 Cybozu Labs, Inc.; Copyright 2011-2014 Kazuho Oku; BSD 2-Clause).
+
+11. toml++
+    Copyright (c) Mark Gillard <mark.gillard@outlook.com.au>
+    License: MIT (third_party/tomlplusplus/LICENSE).
+
+12. libjpeg-turbo (3.2.0, `jpeg62.dll`)
+    Copyright (c) 2009-2025 D. R. Commander, The libjpeg-turbo Project, and contributors.
+    Licenses: IJG / Modified (3-clause) BSD / zlib.
+
 ========================================================================
 Notice of Modified Files (Apache License 2.0, Section 4b):
 ========================================================================
-The files this port changes relative to Neroued/ninfer are enumerated, each with the commit that
-made the change, in docs/upstream-reports/fork-divergence.md. The Windows layer's own files are
-those upstream does not have at all: src/artifact/file_io.cpp (Win32 unbuffered positional reads),
-src/core/uint128.h (MSVC has no __int128), the launchers, the release tooling under tools/release,
-and the Windows compiler and CUDA options in CMakeLists.txt and src/CMakeLists.txt.
+The files this port changes relative to Neroued/ninfer are enumerated in
+tools/release/port_delta_baseline.json (summarized in docs/upstream-reports/fork-divergence.md).
+The Windows layer's own additions and platform adaptations include src/core/uint128.h (MSVC has
+no __int128), the launchers, the release tooling under tools/release, Win32 unbuffered positional
+reads in src/core/io/file.cpp, and Windows compiler/CUDA options in CMakeLists.txt and
+src/CMakeLists.txt.

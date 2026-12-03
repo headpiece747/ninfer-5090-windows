@@ -5,7 +5,7 @@ The settings grid showed `high` failing on every model at 0.0s with an HTTP erro
 a request rejection rather than a model failure. The harness recorded only the exception
 type, so this probe sends one request per effort value and prints the status and body.
 
-The launchers pass --default-thinking-budget 4096, so the leading hypothesis is that a
+The launchers pass --thinking-budget 4096, so the leading hypothesis is that a
 higher effort demands a larger thinking budget than the server was started with.
 """
 from __future__ import annotations
@@ -31,7 +31,7 @@ EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh"]
 PROMPT = "Reply with the single word OK."
 
 
-from engine import kill_servers, stop_engine  # noqa: E402
+from engine import kill_servers, stop_engine, wait_ready  # noqa: E402
 
 
 def parse_args() -> argparse.Namespace:
@@ -56,7 +56,7 @@ def main() -> int:
         # the shipped --preserve-thinking and thinking budget to mean anything.
         profile = dict(port=options.port, model_id=options.model_id, ctx=32768,
                        device_state_slots=1, spec=options.spec, draft=3, vision=False,
-                       lm_head=True)
+                       lm_head=True, kv_dtype="fp8")
         args = [EXE, str(options.artifact)] + launcher_args(profile, port=options.port,
                                                             model_id=options.model_id,
                                                             max_context=32768)
@@ -71,17 +71,13 @@ def main() -> int:
         log_path = Path(r"C:\AI\bench\effort_probe.txt")
     log_path.parent.mkdir(parents=True, exist_ok=True)
     log = log_path.open("w", encoding="utf-8", errors="replace")
+    flags = subprocess.CREATE_NEW_PROCESS_GROUP if sys.platform == "win32" else 0
     proc = subprocess.Popen(args, cwd=CWD, stdin=subprocess.DEVNULL, stdout=log,
-                            stderr=subprocess.STDOUT, env=env)
-    for _ in range(120):
-        if proc.poll() is not None:
-            break
-        try:
-            with urllib.request.urlopen(f"{base}/v1/models", timeout=5) as r:
-                r.read()
-            break
-        except Exception:  # noqa: BLE001
-            time.sleep(2)
+                            stderr=subprocess.STDOUT, env=env, creationflags=flags)
+    if not wait_ready(options.port, proc, timeout=240):
+        print("   server failed to start")
+        stop_engine(proc, log)
+        return 1
 
     for effort in EFFORTS:
         body = {"model": options.model_id,

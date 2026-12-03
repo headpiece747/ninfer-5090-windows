@@ -38,8 +38,9 @@ if not defined LINE (
 )
 
 if not defined PYTHON_EXE (
-    echo [ERROR] Python with huggingface_hub is required but was not found.
-    echo         Install Python 3.11+ and huggingface_hub, then retry.
+    echo [ERROR] Python 3.11+ with huggingface_hub, torch, numpy, and safetensors is required.
+    echo         For GPU quantization also install CUDA Toolkit, MSVC Build Tools, and Ninja
+    echo         ^(or run build_model.py --line ^<line^> --device cpu^).
     pause
     exit /b 1
 )

@@ -349,7 +349,10 @@ special tokens cannot be overridden through kwargs.
 `--thinking-budget N` sets a positive default thinking-token cap for requests that start
 in thinking mode. Non-thinking requests receive no cap. It may coexist with `--no-thinking`
 because requests can explicitly enable thinking. Anthropic
-`thinking:{"type":"enabled","budget_tokens":N}` overrides this default for that request.
+`thinking:{"type":"enabled","budget_tokens":N}` overrides this default for that request. OpenAI
+`/v1/chat/completions` and `/v1/responses` do not parse a per-request `thinking_budget` field
+(`/v1/responses` rejects unknown parameters with `unknown_parameter`); use `--thinking-budget`
+at launch or `reasoning_effort` / `reasoning.effort` per request instead.
 
 Add `--thinking-budget 512` to the startup command to cap model-origin thinking at 512
 tokens for every thinking-enabled request.

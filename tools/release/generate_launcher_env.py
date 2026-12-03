@@ -15,6 +15,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from make_launchers_v3 import quote_batch_token  # noqa: E402
 from profiles import PROFILES, cli_args  # noqa: E402
 
 ENV = Path(__file__).resolve().parents[2] / "launcher_env.bat"
@@ -23,7 +24,8 @@ ENV = Path(__file__).resolve().parents[2] / "launcher_env.bat"
 def main() -> int:
     profile = next(p for p in PROFILES if "mtp4" in p["file"])
     args = cli_args(profile)
-    line = 'set "QUASAR_ARGS=' + " ".join(args) + '"'
+    rendered = [quote_batch_token(token) for token in args]
+    line = 'set "QUASAR_ARGS=' + " ".join(rendered) + '"'
 
     # newline="" on both the read and the write, and both are load-bearing. A default-mode read silently
     # converts this file's CRLF to LF in memory, and write_text then writes that back verbatim, so the

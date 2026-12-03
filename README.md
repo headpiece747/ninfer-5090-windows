@@ -8,7 +8,7 @@ Docker. It runs text, image, and video prompts through a local CLI or OpenAI-/An
 HTTP APIs. The runtime is deliberately specialized: one GPU, one resident model, and a configurable
 resident-request capacity (`--max-concurrency`; shipped launchers pin `--max-concurrency 1`).
 
-This Windows port ships **eight measured launchers over four Qwen3.8-27B artifact lines** (`v1.2.6`), all
+This Windows port ships **eight measured launchers over four Qwen3.8-27B artifact lines** (`v1.2.7`), all
 vision-capable at the full 262,144-token context, with DFlash2 or MTP speculative decoding. The
 engine rejects v2 artifacts outright, so a v1.0.x user must download a v3 artifact or
 [upgrade the one they have](docs/weight-conversion.md#upgrade-an-existing-v2-artifact). Details in
@@ -140,7 +140,7 @@ Three build notes specific to Windows:
 Eight launchers ship for the RTX 5090 over the five artifact images above: three lines carry both
 routes, and the unsloth line splits its two lanes across the full and no-exception images. Every number
 below was measured on this machine
-with the exact argument set the launcher uses, in a warmed sequential fingerprint pass (`tools/bench/lane_fingerprint.py`, engine `68ccd9201a13`, median +1.2% vs the previous table) -- absolute decode varies by
+with the exact argument set the launcher uses, in a warmed sequential fingerprint pass (`tools/bench/lane_fingerprint.py`, engine `68ccd9201a13`, median +0.0% vs the previous table) -- absolute decode varies by
 up to ~9% between sessions on a card whose clocks are not pinned (and per-flag comparisons live in `profiles.py`), so compare lanes to each other
 and expect your own absolute figures to differ. All four lines are vision-only here because Vision
 measured free on every one at 262,144; the with/without comparison is recorded in
@@ -247,7 +247,7 @@ are all supported.
 | `container`, `include`, cache prewarm, assistant prefill, partial tool results | `container_not_supported`, `include_not_supported`, `cache_prewarm_not_supported`, `assistant_prefill_not_supported`, `partial_tool_result_not_supported` |
 | legacy `functions` / `function_call` | `legacy_tools_not_supported` |
 | Anthropic `document` blocks (PDF), file blocks, message `name` | `documents_not_supported`, `files_not_supported`, `message_name_not_supported` |
-| `repetition_penalty` other than 1.0 | `repetition_penalty_not_supported` | leave it neutral |
+| `repetition_penalty` other than 1.0 | `repetition_penalty_not_supported` |
 
 Two things the server does offer, with defaults worth knowing:
 
@@ -342,7 +342,9 @@ additionally uses
 for its quantisation-aware-trained weights; the NVFP4-full image uses the fixed mixed FP8/NVFP4 weights
 from [unsloth/Qwen3.8-27B-NVFP4](https://huggingface.co/unsloth/Qwen3.8-27B-NVFP4); the NVIDIA line uses
 [nvidia/Qwen3.8-27B-NVFP4](https://huggingface.co/nvidia/Qwen3.8-27B-NVFP4); and the Swift 1.5 line uses
-[ukisai/Swift-1.5-Qwen3.8-27b-NVFP4](https://huggingface.co/ukisai/Swift-1.5-Qwen3.8-27b-NVFP4).
+[ukisai/Swift-1.5-Qwen3.8-27b-NVFP4](https://huggingface.co/ukisai/Swift-1.5-Qwen3.8-27b-NVFP4) and
+[ukisai/Swift-1.5-Qwen3.8-27b](https://huggingface.co/ukisai/Swift-1.5-Qwen3.8-27b).
 `download_model.py` pins and records the revision of each.
-These source repositories are distributed under Apache-2.0. Vendored dependencies retain their own
-license files under `third_party/`.
+The Qwen, z-lab DFlash2, unsloth, QUASAR-QAT, and NVIDIA source repositories are distributed under
+Apache-2.0; UkisAI's Swift 1.5 fine-tuned weights carry the Swift Open License v1.0 (see
+[NOTICE](NOTICE)). Vendored dependencies retain their own license files under `third_party/`.

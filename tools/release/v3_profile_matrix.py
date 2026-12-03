@@ -647,22 +647,15 @@ def refusal_reason(text: str) -> str:
 
 # ------------------------------------------------------------------ one profile run
 
-def profile_args(profile: dict, log_jsonl: Path,
-                 slots: str | None = None) -> tuple[list[str], str]:
+def profile_args(profile: dict, log_jsonl: Path) -> tuple[list[str], str]:
     """Arguments for one *shipped* profile, composed through profiles.launcher_args.
 
-    build_args explores combinations no launcher ships, so it omits per-profile flags such as
-    --device-state-slots. Measuring a shipped profile through it published a runtime/free pair for
-    a configuration nobody starts. This path cannot diverge from the launcher: it renders the same
+    Measuring a shipped profile through build_args once published a runtime/free pair for a
+    configuration nobody starts. This path cannot diverge from the launcher: it renders the same
     flag list through the same function the launcher generator uses.
-
-    `slots` overrides the profile's --device-state-slots so the value can be chosen from a record.
     """
     args = [str(EXE), str(MODELS / profile["art"])]
     args += launcher_args(profile, port=PORT)
-    if slots is not None:
-        at = args.index("--extra-state-slots")
-        args[at + 1] = slots
     args += ["--stats-interval", "2000ms", "--request-log-jsonl", str(log_jsonl),
              "--seed", "1234"]
     return args, profile["model_id"]
@@ -712,7 +705,7 @@ def build_args(art: str, spec: str, draft: int, vision: bool, max_context: int,
 def run_profile(art: str = "", spec: str = "", draft: int = 0, vision: bool = False,
                 max_context: int = 0, measure: bool = True, greedy: bool = False,
                 lm_head: bool = True, profile: dict | None = None,
-                slots: str | None = None, kv_dtype: str = "fp8",
+                kv_dtype: str = "fp8",
                 domain: str = DEFAULT_DOMAIN, sampling: str = "default") -> dict:
     if profile is None:
         tag = (f"{art}-v3-{spec}-d{draft}{'-vision' if vision else ''}-ctx{max_context}"
@@ -739,7 +732,7 @@ def run_profile(art: str = "", spec: str = "", draft: int = 0, vision: bool = Fa
         args = build_args(art, spec, draft, vision, max_context, jsonl, greedy=greedy,
                           lm_head=lm_head, kv_dtype=kv_dtype)
     else:
-        args, CURRENT_MODEL_ID = profile_args(profile, jsonl, slots=slots)
+        args, CURRENT_MODEL_ID = profile_args(profile, jsonl)
         art, spec, draft = ARTS_BY_FILE[profile["art"]], profile["spec"], profile["draft"]
         vision, max_context = bool(profile["vision"]), profile["ctx"]
     proc = None
@@ -785,7 +778,7 @@ def run_profile(art: str = "", spec: str = "", draft: int = 0, vision: bool = Fa
         record["kv_dtype"] = next((args[i + 1] for i, a in enumerate(args)
                                    if a == "--kv-dtype" and i + 1 < len(args)), None)
         if profile is not None:
-            record["device_state_slots"] = slots or str(profile["device_state_slots"])
+            record["device_state_slots"] = str(profile["device_state_slots"])
         record.update(parse_capacity(text))
         if ready:
             missing_cap = [k for k in ("kv_tokens", "runtime_gib", "free_gib") if k not in record]
@@ -1032,17 +1025,15 @@ def mode_verify(art: str, spec: str, draft: int, vision: bool, max_context: int,
         print(f"           | {line[:150]}")
 
 
-def mode_profile(name: str, slots: str | None = None,
+def mode_profile(name: str,
                  domain: str = DEFAULT_DOMAIN, sampling: str = "default") -> None:
     """Measure one shipped profile exactly as its launcher starts it.
 
-    `slots` overrides the profile's --device-state-slots so the value can be chosen from a record;
-    the default is still whatever the profile table ships. `domain` is the workload the decode figure
-    is taken on, and it is recorded alongside the figure. `sampling` is the configuration those runs
-    use; it defaults to the model card's set and is recorded too, because acceptance is not
-    comparable across it.
+    `domain` is the workload the decode figure is taken on, and it is recorded alongside the figure.
+    `sampling` is the configuration those runs use; it defaults to the model card's set and is
+    recorded too, because acceptance is not comparable across it.
     """
-    rec = run_profile(profile=by_file(name), measure=True, slots=slots, domain=domain,
+    rec = run_profile(profile=by_file(name), measure=True, domain=domain,
                       sampling=sampling)
     show(rec)
     for line in rec.get("spec_lines", [])[-4:]:
@@ -1069,9 +1060,7 @@ def main() -> int:
     ap.add_argument("--no-lm-head", action="store_true",
                     help="verify mode: omit --proposal-head optimized")
     ap.add_argument("--file", dest="files", action="append",
-                    help="profile mode: shipped launcher file; repeatable, default all four")
-    ap.add_argument("--extra-state-slots", "--device-state-slots", dest="slots", default=None,
-                    help="profile mode: override the profile's slot count to choose the value")
+                    help="profile mode: shipped launcher file; repeatable, default all")
     ap.add_argument("--kv-dtype", default="fp8",
                     choices=["bf16", "int8", "fp8", "nvfp4", "k8v4"],
                     help="probe modes: override the KV dtype; the launchers ship it per lane now")
@@ -1167,7 +1156,7 @@ def main() -> int:
     elif args.mode == "profile":
         for name in (args.files or [p["file"] for p in PROFILES]):
             for domain in (args.domains or [DEFAULT_DOMAIN]):
-                mode_profile(name, slots=args.slots, domain=domain, sampling=args.sampling)
+                mode_profile(name, domain=domain, sampling=args.sampling)
     else:
         spec = (args.specs or ["mtp"])[0]
         mode_verify((args.arts or ["quasar"])[0], spec,

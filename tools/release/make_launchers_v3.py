@@ -165,10 +165,17 @@ pause
 """
 
 
+def quote_batch_token(token: str) -> str:
+    """Wrap cmd variable tokens (e.g. %TEMPLATE%) in quotes so paths with spaces survive."""
+    return f'"{token}"' if "%" in token else token
+
+
 def render_flags(profile: dict) -> str:
     """One flag per line, every line ending in a continuation caret except the last."""
-    lines = [flag if value is None else f"{flag} {value}"
-             for flag, value in ordered_flags(profile)]
+    lines = [
+        flag if value is None else f"{flag} {quote_batch_token(value)}"
+        for flag, value in ordered_flags(profile)
+    ]
     return "".join(f"\n  {line} ^" for line in lines[:-1]) + f"\n  {lines[-1]}"
 
 

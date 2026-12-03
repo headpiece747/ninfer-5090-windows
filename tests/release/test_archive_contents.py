@@ -30,6 +30,15 @@ def test_converter_ranking_fixture_is_required_and_present() -> None:
     assert (REPO / ranking_path).is_file()
 
 
+def test_ffmpeg_gpl3_license_companion_required_and_present() -> None:
+    # LGPL v3 section 4(b) requires accompanying FFmpeg binaries with both LGPL v3 and GPL v3 texts.
+    assert "FFMPEG-LICENSE.txt" in checker.REQUIRED
+    assert "FFMPEG-GPL3-LICENSE.txt" in checker.REQUIRED
+    assert (REPO / "tools" / "release" / "FFMPEG-GPL3-LICENSE.txt").is_file()
+    if (REPO / "ffmpeg").exists():
+        assert (REPO / "ffmpeg" / "LICENSE.txt").is_file()
+
+
 def test_pe_audit_system_dll_recognition() -> None:
     assert pe_audit.is_system_dll("kernel32.dll")
     assert pe_audit.is_system_dll("KERNEL32.DLL")
@@ -57,6 +66,7 @@ def test_staged_built_binaries_dependencies_satisfied() -> None:
 if __name__ == "__main__":
     test_shared_engine_libraries_are_required()
     test_converter_ranking_fixture_is_required_and_present()
+    test_ffmpeg_gpl3_license_companion_required_and_present()
     test_pe_audit_system_dll_recognition()
     test_staged_built_binaries_dependencies_satisfied()
     print("  archive contents checks passed")

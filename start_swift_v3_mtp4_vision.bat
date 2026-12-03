@@ -157,6 +157,6 @@ if not errorlevel 1 (
   --preserve-thinking ^
   --thinking-budget 4096 ^
   --pending-timeout 600s ^
-  --chat-template %TEMPLATE%
+  --chat-template "%TEMPLATE%"
 
 pause

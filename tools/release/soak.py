@@ -84,15 +84,17 @@ def main() -> int:
     while time.monotonic() < deadline:
         index = iterations
         size = sizes[index % len(sizes)]
-        messages = [{"role": "user", "content": build(size, index) + "\n\nReply briefly."}]
-        # Every third iteration continues the previous turn, so the context grows the way an agent
-        # session does rather than staying flat.
+        prompt = build(size, index) + "\n\nReply briefly."
+        messages = [{"role": "user", "content": prompt}]
+        # Every third iteration continues the previous turn with the exact same user message so
+        # prefix checkpoints can actually be reused across turns.
         if index % 3 == 2 and history:
             previous = history[-1]
-            if previous.get("reply"):
-                messages = [*[{"role": "user", "content": build(sizes[index % len(sizes)], index)}],
+            if previous.get("reply") and previous.get("prompt"):
+                messages = [{"role": "user", "content": previous["prompt"]},
                             {"role": "assistant", "content": previous["reply"]},
                             {"role": "user", "content": "Continue briefly."}]
+                prompt = previous["prompt"]
         body = {"model": args.model, "messages": messages,
                 "max_completion_tokens": args.max_tokens, "stream": False}
         if index % 4 == 1:
@@ -103,7 +105,7 @@ def main() -> int:
         elapsed = time.monotonic() - request_started
         iterations += 1
 
-        if status == 0 or status >= 500:
+        if status < 200 or status >= 300:
             failures.append((status, payload[:400], f"size={size} index={index}"))
             print(f"  [{elapsed:6.1f}s] FAILURE status={status} {payload[:200]}")
             if status == 0:
@@ -114,13 +116,15 @@ def main() -> int:
                 completion = json.loads(payload)
                 usage = completion.get("usage") or {}
                 tokens += (usage.get("completion_tokens") or 0)
-                reply = (completion.get("choices") or [{}])[0].get("message", {}).get("content", "")
-                history.append({"reply": reply, "prompt_tokens": usage.get("prompt_tokens") or 0,
+                msg = (completion.get("choices") or [{}])[0].get("message", {})
+                reply = msg.get("content") or msg.get("reasoning_content") or ""
+                history.append({"prompt": prompt, "reply": reply,
+                                "prompt_tokens": usage.get("prompt_tokens") or 0,
                                 "cached": (usage.get("prompt_tokens_details") or {}).get(
                                     "cached_tokens") or 0})
             except json.JSONDecodeError:
                 failures.append((status, payload[:400], "unparseable response"))
-                history.append({"reply": ""})
+                history.append({"prompt": prompt, "reply": ""})
             latencies.append(elapsed)
             if iterations % 5 == 0 or elapsed > 60:
                 print(f"  [{elapsed:6.1f}s] iter {iterations:>3}  status {status}"

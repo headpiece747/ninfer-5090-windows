@@ -92,6 +92,7 @@ def models(port: int) -> list[str]:
 # ------------------------------------------------------------------------ main
 
 def main() -> int:
+    RECORDS.parent.mkdir(parents=True, exist_ok=True)
     uri = make_png_data_uri()
     results = []
     for bat, port, model_id, vision, spec, ceiling in CASES:

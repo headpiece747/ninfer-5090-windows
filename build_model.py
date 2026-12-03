@@ -11,6 +11,7 @@ Usage:
     build_model.py --line quasar              # fetch what is missing, then convert
     build_model.py --line quasar --dry-run    # print the converter command and stop
     build_model.py --line swift15 --dest D    # write the image and its report under D
+    build_model.py --line quasar --device cpu # convert without a CUDA toolkit / GPU
 
 A conversion takes minutes and needs a CUDA device. The image lands in `models/` beside this file unless
 --dest says otherwise, which is where the launchers look for it. Nothing here fetches a `.ninfer`: the
@@ -19,7 +20,9 @@ only downloads are source checkpoints, and the only artifact is the one this mac
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -30,6 +33,8 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 from download_model import SOURCES, fetch, is_source_complete, report  # noqa: E402
+
+_DEFAULT_FETCH = fetch
 
 
 class LineSpec(TypedDict):
@@ -107,7 +112,7 @@ def template_path() -> Path:
     raise SystemExit("chat_template.jinja is not beside this script or under tools/")
 
 
-def converter_command(line: str, root: str, out: Path) -> list[str]:
+def converter_command(line: str, root: str, out: Path, device: str = "cuda") -> list[str]:
     spec = LINES[line]
     command = [sys.executable, "-m", "tools.convert",
                "--model", local_dir(root, str(spec["primary"])),
@@ -116,8 +121,33 @@ def converter_command(line: str, root: str, out: Path) -> list[str]:
         command += ["--source", f"{name}={local_dir(root, str(repo))}"]
     command += ["--components", "text,vision,mtp,dflash2",
                 "--resource", f"chat_template.jinja={template_path()}",
-                "--name", str(spec["name"]), "--device", "cuda", "--out", str(out)]
+                "--name", str(spec["name"]), "--device", device, "--out", str(out)]
     return command
+
+
+def preflight(device: str, *, need_fetch: bool) -> None:
+    """Fail fast on missing runtime dependencies before pulling multi-dozen-GB checkpoints."""
+    required = ["torch", "numpy", "safetensors"] + (
+        ["huggingface_hub"] if need_fetch and fetch is _DEFAULT_FETCH else []
+    )
+    missing_pkgs = [pkg for pkg in required if importlib.util.find_spec(pkg) is None]
+    if missing_pkgs:
+        raise SystemExit(
+            f"[ERROR] Missing required Python package(s): {', '.join(missing_pkgs)}\n"
+            f"        Install them into {sys.executable} (pip install {' '.join(missing_pkgs)}) and retry."
+        )
+    if device == "cuda":
+        missing_tools = [tool for tool in ("nvcc", "ninja") if shutil.which(tool) is None]
+        if shutil.which("cl") is None:
+            missing_tools.append("cl (MSVC x64)")
+        if missing_tools:
+            print(
+                "[WARN]  CUDA JIT conversion tools not on PATH: "
+                + ", ".join(missing_tools)
+                + ".\n        Grouped quantization JIT needs CUDA Toolkit (nvcc), MSVC Build Tools (cl), "
+                "and Ninja, or run with --device cpu.",
+                file=sys.stderr,
+            )
 
 
 def main() -> int:
@@ -126,6 +156,8 @@ def main() -> int:
     parser.add_argument("--list", action="store_true", help="show the five lines and exit")
     parser.add_argument("--dest", default=None, help="where the image lands (default: models/ here)")
     parser.add_argument("--hf-src", default=None, help="source checkpoint root (default: hf-src here)")
+    parser.add_argument("--device", choices=("cuda", "cpu"), default="cuda",
+                        help="conversion device (default: cuda; use cpu without CUDA Toolkit/GPU)")
     parser.add_argument("--dry-run", action="store_true", help="print the converter command and stop")
     args = parser.parse_args()
 
@@ -148,6 +180,7 @@ def main() -> int:
     if not args.dry_run:
         needed = [str(spec["primary"]), *dict(spec["sources"]).values()]
         missing = [repo for repo in needed if not is_source_complete(root, repo)]
+        preflight(args.device, need_fetch=bool(missing))
         for repo in missing:
             print(f"[INFO] fetching {repo}")
             if not fetch(repo, root) or not is_source_complete(root, repo):
@@ -161,7 +194,7 @@ def main() -> int:
                   file=sys.stderr)
             return 1
 
-    command = converter_command(args.line, root, out)
+    command = converter_command(args.line, root, out, device=args.device)
     print("[INFO] " + " ".join(command))
     if args.dry_run:
         return 0

@@ -1486,7 +1486,7 @@
       "status": "M",
       "disposition": "refactor",
       "review": "product",
-      "reason": "Publishes the three per-position recall vectors as metrics (see the header entry above)."
+      "reason": "Consolidates media source-name formatting through ninfer::product::media_acquire::source_name()."
     },
     "src/serve/http_server.cpp": {
       "status": "M",
