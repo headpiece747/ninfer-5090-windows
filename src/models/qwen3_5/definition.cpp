@@ -65,7 +65,7 @@ std::shared_ptr<const ModelDefinition> read_definition(const artifact::Reader& r
     auto out         = std::make_unique<ModelDefinition::Impl>();
     out->artifact_id = reader.artifact_id();
     out->options     = options;
-    out->config      = parse_config(reader, options);
+    out->config      = parse_config(reader.directory(), options);
     artifact::Binder binder(reader);
     out->resources = loading::bind_resources(binder, out->config);
     Bindings bindings(binder);

@@ -31,11 +31,17 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
+import sys
 import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from engine import stop_engine  # noqa: E402
+from profiles import INVARIANT_FLAGS, launcher_environment, template_path  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 FILLER = (
@@ -86,11 +92,18 @@ def chat(base: str, model: str, messages: list[dict], max_tokens: int) -> dict:
     }
 
 
-def start_serve(args: argparse.Namespace) -> tuple[subprocess.Popen[bytes], Path]:
+def start_serve(args: argparse.Namespace) -> tuple[subprocess.Popen[bytes], object, Path]:
     """Start a lane with the pool flags under test, and wait for /health."""
     request_log = Path(args.request_log)
     request_log.parent.mkdir(parents=True, exist_ok=True)
     request_log.unlink(missing_ok=True)
+    invariant = []
+    for flag, value in INVARIANT_FLAGS:
+        if flag in ("--prefill-chunk", "--host-cache-capacity"):
+            continue
+        invariant.append(flag)
+        if value is not None:
+            invariant.append(str(template_path()) if flag == "--chat-template" else value)
     command = [
         str(Path(args.serve).resolve()),
         str(Path(args.artifact).resolve()),
@@ -98,9 +111,10 @@ def start_serve(args: argparse.Namespace) -> tuple[subprocess.Popen[bytes], Path
         "--port", str(args.port),
         "--max-context", str(args.max_context),
         "--context-capacity", args.context_capacity,
-        "--host-cache-capacity", f"{args.host_context_mib}MiB",
+        "--host-cache-capacity", f"{args.host_cache_capacity_mib}MiB",
         "--max-concurrency", "1",
         "--kv-dtype", "fp8",
+        *invariant,
         "--request-log-jsonl", str(request_log),
         *args.extra.split(),
     ]
@@ -108,10 +122,20 @@ def start_serve(args: argparse.Namespace) -> tuple[subprocess.Popen[bytes], Path
     log_path = Path(args.lane_log)
     log_path.parent.mkdir(parents=True, exist_ok=True)
     handle = log_path.open("wb")
-    process = subprocess.Popen(command, cwd=str(REPO_ROOT), stdout=handle, stderr=subprocess.STDOUT)
+    flags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
+    process = subprocess.Popen(
+        command,
+        cwd=str(REPO_ROOT),
+        stdin=subprocess.DEVNULL,
+        stdout=handle,
+        stderr=subprocess.STDOUT,
+        env=launcher_environment(None),
+        creationflags=flags,
+    )
     deadline = time.time() + args.startup_timeout
     while time.time() < deadline:
         if process.poll() is not None:
+            handle.close()
             raise SystemExit(
                 f"the lane exited during startup with status {process.returncode}; "
                 f"see {log_path}")
@@ -119,10 +143,10 @@ def start_serve(args: argparse.Namespace) -> tuple[subprocess.Popen[bytes], Path
             with urllib.request.urlopen(f"http://127.0.0.1:{args.port}/health", timeout=2) as reply:
                 if reply.status == 200:
                     print(f"lane ready (log {log_path})", flush=True)
-                    return process, request_log
+                    return process, handle, request_log
         except (urllib.error.URLError, OSError):
             time.sleep(2)
-    process.kill()
+    stop_engine(process, handle)
     raise SystemExit(f"the lane never became ready; see {log_path}")
 
 
@@ -159,7 +183,7 @@ def main() -> int:
     ap.add_argument("--port", type=int, default=8086)
     ap.add_argument("--max-context", type=int, default=262144)
     ap.add_argument("--context-capacity", default="auto", help="as the shipped lanes pass it")
-    ap.add_argument("--host-context-mib", default="8192", help="as the shipped lanes pass it")
+    ap.add_argument("--host-cache-capacity-mib", default="8192", help="as the shipped lanes pass it")
     ap.add_argument("--extra", default="", help="further lane flags, space separated")
     ap.add_argument("--startup-timeout", type=float, default=600.0)
     ap.add_argument("--lane-log", default="profiles/bench/repro_251-lane.log")
@@ -167,11 +191,13 @@ def main() -> int:
     args = ap.parse_args()
 
     process = None
+    handle = None
+    request_log = None
     base = args.base
     if args.serve:
         if not args.artifact:
             raise SystemExit("--serve needs --artifact")
-        process, request_log = start_serve(args)
+        process, handle, request_log = start_serve(args)
         base = f"http://127.0.0.1:{args.port}"
     model = model_id(base, args.model)
 
@@ -217,11 +243,7 @@ def main() -> int:
                       f"  {answer['elapsed_s']:>5.1f}s", flush=True)
     finally:
         if process is not None:
-            process.terminate()
-            try:
-                process.wait(timeout=60)
-            except subprocess.TimeoutExpired:
-                process.kill()
+            stop_engine(process, handle)
             print(f"lane stopped; its own request log is {request_log}", flush=True)
 
     if any(row[2].get("failed") for row in rows):
@@ -248,7 +270,7 @@ def main() -> int:
               "live set -- which is what the interleaved shape produces past ~52 conversations at "
               "the shipped 8 GiB quota, where every request reports preferred_reused_tokens 0 "
               "Rerun with fewer conversations or a larger "
-              "--host-context-mib to find out which.")
+              "--host-cache-capacity-mib to find out which.")
         return 1
     print(f"\n  not reproduced: every later turn reused ({len(later)} request(s), "
           f"minimum {min(reuse):.1%})")

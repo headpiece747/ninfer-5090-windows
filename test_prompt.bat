@@ -12,7 +12,6 @@ echo Model:      %MODEL%
 echo.
 
 "%BIN%" "%MODEL%" ^
-  --vision ^
   --prompt "Explain quantum computing in three clear, concise bullet points." ^
   --max-tokens 256 ^
   %QUASAR_ARGS%

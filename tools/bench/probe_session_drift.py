@@ -23,7 +23,6 @@ from __future__ import annotations
 
 import argparse
 import random
-import subprocess
 import sys
 import time
 from pathlib import Path
@@ -33,6 +32,7 @@ sys.path.insert(0, str(REPO / "tools" / "bench"))
 sys.path.insert(0, str(REPO / "tools" / "release"))
 
 import realtext_acceptance as rta  # noqa: E402
+from engine import start_lane, stop_engine, wait_ready  # noqa: E402
 from profiles import PROFILES  # noqa: E402
 from v3_profile_matrix import DOCUMENTED_SAMPLING  # noqa: E402
 
@@ -82,68 +82,60 @@ def main() -> int:
             f"Before we start: the build code for this project is {code}. Keep it for the whole "
             f"session; I will ask you for it later. Acknowledge with OK."},
     ]
-    flags = rta.launcher_args(profile, port=args.port)
     log_path = Path(str(Path.home()) + r"\AppData\Local\Temp\opencode\drift-serve.log")
     held: list[bool] = []
-    with log_path.open("w", encoding="utf-8", newline="\n") as handle:
-        process = subprocess.Popen([str(rta.SERVE), str(artifact), *flags], cwd=str(REPO),
-                                   stdout=handle, stderr=subprocess.STDOUT,
-                                   env=rta.launcher_environment(profile))
-        try:
-            if not rta.wait_for_port(args.port, time.time() + 300):
-                print("  serve never listened")
-                return 1
-            time.sleep(2.0)
-            model_id = (rta.get_json(args.port, "/v1/models").get("data") or [{}])[0].get("id")
-            for turn in range(1, args.turns + 1):
-                start = (turn * args.filler_chars) % max(1, len(haystack) - args.filler_chars)
-                filler = haystack[start:start + args.filler_chars]
-                probe = PROBES[turn % len(PROBES)]
-                messages.append({"role": "user", "content":
-                                 f"Next task: summarise the following in one short sentence.\n\n"
-                                 f"{filler}\n\n{probe}"})
-                body = {"model": model_id, "messages": messages, "max_tokens": args.max_tokens,
-                        **DOCUMENTED_SAMPLING}
-                answer = rta.post_json(args.port, body, 900)
-                if answer["status"] != 200:
-                    print(f"  turn {turn}: HTTP {answer['status']}")
-                    break
-                message = ((answer["payload"].get("choices") or [{}])[0].get("message") or {})
-                content = message.get("content") or ""
-                reasoning = message.get("reasoning_content") or ""
-                finish = ((answer["payload"].get("choices") or [{}])[0].get("finish_reason"))
-                # Scored on the answer alone. Counting reasoning made the verdict depend on whether
-                # the code happened to appear in a thinking block, which is noise: a turn truncated
-                # before it could answer reads "held" or "lost" by luck. A constraint survives if the
-                # model can produce it when asked, and the answer is what produces it.
-                ok = code in content
-                if finish == "length":
-                    # A truncated turn cannot demonstrate anything. Record it as unknown rather than
-                    # folding truncation into the retention rate, which is what made this probe
-                    # report drift at turn 1 -- the model had not been given room to answer.
-                    print(f"  turn {turn:3d}  TRUNC  max_tokens={args.max_tokens} reached"
-                          f" with {len(content)} chars of answer")
-                    continue
-                held.append(ok)
-                # Reasoning goes back in its own field. Concatenating it into content is not
-                # supported by the chat template, which expects a complete reasoning block preserved
-                # separately; and truncating the stored turn to 2000 chars throws away the history
-                # the probe is trying to measure the survival of.
-                assistant: dict[str, str] = {"role": "assistant", "content": content}
-                if reasoning:
-                    assistant["reasoning_content"] = reasoning
-                messages.append(assistant)
-                if not ok or turn % 5 == 0:
-                    flat = " ".join(content.split())[:80]
-                    print(f"  turn {turn:3d}  {'held ' if ok else 'LOST '}  {flat!r}")
+    process, handle = start_lane(profile, rta.SERVE, artifact, port=args.port, log_path=log_path)
+    try:
+        if not wait_ready(args.port, process, timeout=300):
+            print("  serve never listened")
+            return 1
+        time.sleep(2.0)
+        model_id = (rta.get_json(args.port, "/v1/models").get("data") or [{}])[0].get("id")
+        for turn in range(1, args.turns + 1):
+            start = (turn * args.filler_chars) % max(1, len(haystack) - args.filler_chars)
+            filler = haystack[start:start + args.filler_chars]
+            probe = PROBES[turn % len(PROBES)]
+            messages.append({"role": "user", "content":
+                             f"Next task: summarise the following in one short sentence.\n\n"
+                             f"{filler}\n\n{probe}"})
+            body = {"model": model_id, "messages": messages, "max_tokens": args.max_tokens,
+                    **DOCUMENTED_SAMPLING}
+            answer = rta.post_json(args.port, body, 900)
+            if answer["status"] != 200:
+                print(f"  turn {turn}: HTTP {answer['status']}")
+                break
+            message = ((answer["payload"].get("choices") or [{}])[0].get("message") or {})
+            content = message.get("content") or ""
+            reasoning = message.get("reasoning_content") or ""
+            finish = ((answer["payload"].get("choices") or [{}])[0].get("finish_reason"))
+            # Scored on the answer alone. Counting reasoning made the verdict depend on whether
+            # the code happened to appear in a thinking block, which is noise: a turn truncated
+            # before it could answer reads "held" or "lost" by luck. A constraint survives if the
+            # model can produce it when asked, and the answer is what produces it.
+            ok = code in content
+            if finish == "length":
+                # A truncated turn cannot demonstrate anything. Record it as unknown rather than
+                # folding truncation into the retention rate, which is what made this probe
+                # report drift at turn 1 -- the model had not been given room to answer.
+                print(f"  turn {turn:3d}  TRUNC  max_tokens={args.max_tokens} reached"
+                      f" with {len(content)} chars of answer")
+                continue
+            held.append(ok)
+            # Reasoning goes back in its own field. Concatenating it into content is not
+            # supported by the chat template, which expects a complete reasoning block preserved
+            # separately; and truncating the stored turn to 2000 chars throws away the history
+            # the probe is trying to measure the survival of.
+            assistant: dict[str, str] = {"role": "assistant", "content": content}
+            if reasoning:
+                assistant["reasoning_content"] = reasoning
+            messages.append(assistant)
+            if not ok or turn % 5 == 0:
+                flat = " ".join(content.split())[:80]
+                print(f"  turn {turn:3d}  {'held ' if ok else 'LOST '}  {flat!r}")
 
-        finally:
-            time.sleep(2.0)
-            process.terminate()
-            try:
-                process.wait(timeout=120)
-            except Exception:
-                pass
+    finally:
+        time.sleep(2.0)
+        stop_engine(process, handle)
 
     if held:
         first_loss = next((i + 1 for i, ok in enumerate(held) if not ok), None)

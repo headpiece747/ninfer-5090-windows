@@ -12,7 +12,7 @@
 #include <vector>
 
 namespace ninfer::artifact {
-class Reader;
+struct Directory;
 }
 
 namespace ninfer::models::qwen3_5 {
@@ -97,6 +97,6 @@ struct Config {
 
 [[nodiscard]] ModelSamplingDefaults default_sampling(Architecture architecture);
 
-[[nodiscard]] Config parse_config(const artifact::Reader& reader, const LoadOptions& options);
+[[nodiscard]] Config parse_config(const artifact::Directory& directory, const LoadOptions& options);
 
 } // namespace ninfer::models::qwen3_5

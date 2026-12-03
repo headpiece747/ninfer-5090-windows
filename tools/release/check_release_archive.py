@@ -23,6 +23,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from engine import kill_servers, stop_engine, wait_ready  # noqa: E402
 from v3_profile_matrix import wait_free, wait_host_memory  # noqa: E402
+from verify_launchers_v3 import make_png_data_uri  # noqa: E402
 
 def _noted_version() -> str:
     """The version RELEASE_NOTES.md is titled for.
@@ -79,13 +80,17 @@ def main() -> int:
 
     kill_servers()
     wait_free()
-    wait_host_memory()
+    if not wait_host_memory():
+        print("   FAIL: timed out waiting for host commit memory before starting extracted server")
+        shutil.rmtree(EXTRACT, ignore_errors=True)
+        return 1
     launcher = EXTRACT / "start_quasar_v3_dflash2_vision.bat"
     log = EXTRACT / "run.log"
     proc: subprocess.Popen | None = None
     handle = None
     ids: list[str] = []
     chat_ok = False
+    vision_ok = False
     ready = False
     try:
         for attempt in range(5):
@@ -109,7 +114,9 @@ def main() -> int:
                 break
             time.sleep(5 * (attempt + 1))
             wait_free()
-            wait_host_memory()
+            if not wait_host_memory():
+                print("   FAIL: timed out waiting for host commit memory during retry")
+                break
 
         if ready:
             with urllib.request.urlopen(f"{BASE}/v1/models", timeout=5) as r:
@@ -131,12 +138,36 @@ def main() -> int:
                 chat_ok = True
             except Exception as error:  # noqa: BLE001
                 print(f"   chat                          : FAILED {type(error).__name__}")
+
+            vision_body = {
+                "model": ids[0],
+                "messages": [{
+                    "role": "user",
+                    "content": [
+                        {"type": "image_url", "image_url": {"url": make_png_data_uri()}},
+                        {"type": "text", "text": "Reply with OK."},
+                    ],
+                }],
+                "max_tokens": 16,
+            }
+            vreq = urllib.request.Request(BASE + "/v1/chat/completions",
+                                          data=json.dumps(vision_body).encode(),
+                                          headers={"Content-Type": "application/json"})
+            try:
+                with urllib.request.urlopen(vreq, timeout=600) as r:
+                    vresp = json.loads(r.read())
+                print(f"   vision                        : HTTP 200, "
+                      f"{vresp['usage']['completion_tokens']} tokens")
+                vision_ok = True
+            except Exception as error:  # noqa: BLE001
+                print(f"   vision                        : FAILED {type(error).__name__}")
         else:
             for line in log.read_text(encoding="utf-8", errors="replace").splitlines()[-6:]:
                 print(f"   | {line.strip()[:150]}")
     finally:
         stop_engine(proc, handle)
-    return 0 if (ids and chat_ok) else 1
+        shutil.rmtree(EXTRACT, ignore_errors=True)
+    return 0 if (ids and chat_ok and vision_ok) else 1
 
 
 if __name__ == "__main__":

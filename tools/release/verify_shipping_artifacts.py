@@ -66,10 +66,9 @@ OUTPUT_ROOT = ROOT / "profiles" / "perplexity"
 # directory reading like a shipping lane by filename, which has already cost one session of
 # benchmarking, so it is verified and labelled rather than ignored.
 #
-# Swift 1.5's recorded figure is the Q8-draft build's 5.000654, and the shipping image is the
-# NVFP4-draft build of the same checkpoint. Those must agree exactly: causal scoring loads only the
-# text stack, so a recipe that differs solely in how the dflash2 component is encoded cannot move
-# this number. If it does, the variant touched something it should not have.
+# Swift 1.5's recorded figure (4.755739) is for the NVFP4-draft build. The Q8-draft build
+# (5.000654) and NVFP4-draft build should agree closely on causal scoring because scoring loads only
+# the text stack rather than the dflash2 component.
 SUPERSEDED = MODELS / "_superseded"
 ARTIFACTS: dict[str, tuple[str, float, Path, bool]] = {
     "qwen3_8_27b_nvfp4qat.v3.ninfer": ("QUASAR QAT", 4.684860, MODELS, True),

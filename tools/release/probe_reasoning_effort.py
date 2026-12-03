@@ -27,7 +27,7 @@ EXE = CWD + r"\build\apps\ninfer-serve.exe"
 PROFILE = PROFILES[0]  # QUASAR DFlash2; the effort question is not profile-specific
 MODEL = rf"C:\AI\models\{PROFILE['art']}"
 PORT = 8105
-EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh"]
+EFFORTS = ["none", "minimal", "low", "medium", "high", "max", "xhigh"]
 PROMPT = "Reply with the single word OK."
 
 
@@ -79,31 +79,32 @@ def main() -> int:
         stop_engine(proc, log)
         return 1
 
-    for effort in EFFORTS:
-        body = {"model": options.model_id,
-                "messages": [{"role": "user", "content": PROMPT}],
-                "max_tokens": 24, "reasoning_effort": effort}
-        request = urllib.request.Request(base + "/v1/chat/completions",
-                                         data=json.dumps(body).encode(),
-                                         headers={"Content-Type": "application/json"})
-        started = time.time()
-        try:
-            with urllib.request.urlopen(request, timeout=600) as r:
-                response = json.loads(r.read())
-            message = response["choices"][0]["message"]
-            reasoning = len(message.get("reasoning_content") or "")
-            print(f"   {effort:<8} HTTP 200  {time.time()-started:5.1f}s  "
-                  f"reasoning_chars={reasoning:<6} completion={response['usage']['completion_tokens']}")
-        except urllib.error.HTTPError as error:
-            detail = error.read().decode("utf-8", "replace")
-            # The engine's error text can contain characters cp1252 cannot encode, which
-            # would otherwise kill the probe while reporting.
-            safe = detail.encode("ascii", "replace").decode("ascii")
-            print(f"   {effort:<8} HTTP {error.code}  {time.time()-started:5.1f}s  {safe[:230]}")
-        except Exception as error:  # noqa: BLE001
-            print(f"   {effort:<8} {type(error).__name__}: {str(error)[:150]}")
-
-    stop_engine(proc, log)
+    try:
+        for effort in EFFORTS:
+            body = {"model": options.model_id,
+                    "messages": [{"role": "user", "content": PROMPT}],
+                    "max_tokens": 24, "reasoning_effort": effort}
+            request = urllib.request.Request(base + "/v1/chat/completions",
+                                             data=json.dumps(body).encode(),
+                                             headers={"Content-Type": "application/json"})
+            started = time.time()
+            try:
+                with urllib.request.urlopen(request, timeout=600) as r:
+                    response = json.loads(r.read())
+                message = response["choices"][0]["message"]
+                reasoning = len(message.get("reasoning_content") or "")
+                print(f"   {effort:<8} HTTP 200  {time.time()-started:5.1f}s  "
+                      f"reasoning_chars={reasoning:<6} completion={response['usage']['completion_tokens']}")
+            except urllib.error.HTTPError as error:
+                detail = error.read().decode("utf-8", "replace")
+                # The engine's error text can contain characters cp1252 cannot encode, which
+                # would otherwise kill the probe while reporting.
+                safe = detail.encode("ascii", "replace").decode("ascii")
+                print(f"   {effort:<8} HTTP {error.code}  {time.time()-started:5.1f}s  {safe[:230]}")
+            except Exception as error:  # noqa: BLE001
+                print(f"   {effort:<8} {type(error).__name__}: {str(error)[:150]}")
+    finally:
+        stop_engine(proc, log)
     return 0
 
 

@@ -15,9 +15,6 @@
 // After the project headers on purpose: serve/http_server.h pulls in winsock2.h, and windows.h must
 // not bring its own winsock.h in ahead of it.
 #include <windows.h>
-// windows.h leaves this out under the project's WIN32_LEAN_AND_MEAN, and it declares
-// timeBeginPeriod/timeEndPeriod.
-#include <timeapi.h>
 #endif
 
 #include <atomic>
@@ -38,23 +35,6 @@ std::atomic<bool> g_stop_requested{false};
 
 void handle_signal(int) { g_stop_requested.store(true, std::memory_order_relaxed); }
 
-#ifdef _WIN32
-// The engine's scheduling loop polls with a 1 ms timed wait (engine_core.h, `queue_cv_.wait_for`),
-// and a timed wait that is not woken resolves on the system timer, which is 15.625 ms unless the
-// process asks otherwise. Measured on this port before this guard: `initial_binding` bimodal at
-// 0.9 ms or 16.0-17.0 ms, and 18-45 ms of `total - prefill` per request -- latency the client waits
-// through on every request. Windows 10 2004 and later apply the request per-process, so this raises
-// only this server's timer, and the release is at exit.
-struct MillisecondTimerResolution {
-    MillisecondTimerResolution() { ::timeBeginPeriod(1); }
-    ~MillisecondTimerResolution() { ::timeEndPeriod(1); }
-
-    MillisecondTimerResolution(const MillisecondTimerResolution&)            = delete;
-    MillisecondTimerResolution& operator=(const MillisecondTimerResolution&) = delete;
-};
-
-#endif
-
 } // namespace
 
 int main(int argc, char** argv) {
@@ -63,7 +43,6 @@ int main(int argc, char** argv) {
     // calls for it (cmake/windows-utf8.manifest carries the measurement). The code page guard restores
     // the console on the way out, because that setting is the console's and not this process's.
     const ninfer::product::ConsoleOutputCodePage console_code_page;
-    const MillisecondTimerResolution timer_resolution;
 #endif
     ninfer::product::ServeOptions options;
     try {

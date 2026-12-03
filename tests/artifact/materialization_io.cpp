@@ -58,16 +58,13 @@ struct AlignmentScope {
 
 } // namespace
 
-// Link-time wrappers affect only this test executable. The production path has no fault hooks.
+// Dynamic symbol interposition affects only this test executable. The production path has no fault hooks.
 //
-// GNU ld --wrap is what makes this work: references to cudaMalloc are rewritten to
-// __wrap_cudaMalloc, and __real_cudaMalloc reaches the genuine function. MSVC has no
-// --wrap, and an import-address patch cannot substitute: the CUDA runtime resolves
-// statically here, so call sites reference the plain symbol directly (verified with
-// dumpbin on materializer.cpp.obj). Defining that name in the test would collide with the
-// archive member the linker pulls anyway, and there is no second name for the real
-// function. The injected-failure cases are therefore skipped on MSVC -- see
-// materialization_cuda_errors below.
+// On Linux/ELF this relies on ninfer_test_interpose (--export-dynamic-symbol) plus
+// dlsym(RTLD_NEXT, ...) in ninfer::test::next_symbol. MSVC PE binaries do not support POSIX
+// RTLD_NEXT interposition (and Windows CUDA libraries resolve imported/static runtime symbols
+// differently), so the injected-failure cases are skipped on MSVC -- see
+// materialization_alignment_checks and materialization_cuda_errors below.
 #ifndef _MSC_VER
 extern "C" {
 
@@ -252,11 +249,11 @@ void materialization_cuda_errors(DeviceContext& device) {
     fixture.write();
     AlignmentScope scope(8192, 128 * 1024, true);
 #if defined(_MSC_VER)
-    // Link-time injection needs GNU ld --wrap and a dynamically resolved CUDA runtime;
-    // neither is available in this build, so the injected cases are not exercised here.
-    // Reported rather than silently skipped so the gap stays visible.
-    std::cerr << "SKIP: CUDA failure injection is unavailable on MSVC (no --wrap, static "
-                 "cudart); injected-failure cases not exercised\n";
+    // Dynamic symbol injection needs ELF RTLD_NEXT interposition; unavailable on MSVC, so the
+    // injected cases are not exercised here. Reported rather than silently skipped so the gap
+    // stays visible.
+    std::cerr << "SKIP: CUDA failure injection is unavailable on MSVC (no ELF RTLD_NEXT "
+                 "interposition); injected-failure cases not exercised\n";
 #else
     for (const auto failure : {Failure::EventCreation, Failure::EventRecord}) {
         Reader reader(fixture.entry);

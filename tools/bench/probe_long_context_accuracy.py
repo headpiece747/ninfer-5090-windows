@@ -26,7 +26,6 @@ import argparse
 import random
 import re
 import string
-import subprocess
 import sys
 import time
 from pathlib import Path
@@ -36,6 +35,7 @@ sys.path.insert(0, str(REPO / "tools" / "bench"))
 sys.path.insert(0, str(REPO / "tools" / "release"))
 
 import realtext_acceptance as rta  # noqa: E402
+from engine import start_lane, stop_engine, wait_ready  # noqa: E402
 from profiles import PROFILES  # noqa: E402
 
 CORPUS = REPO / "eval" / "corpora" / "perplexity-1m" / "data" / "ninfer" / "00.txt"
@@ -106,54 +106,46 @@ def main() -> int:
     print(f"  {len(lengths)} length(s) x {len(depths)} depth(s) = {len(lengths) * len(depths)} cell(s),"
           f" a fresh needle each\n")
 
-    flags = rta.launcher_args(profile, port=args.port)
     log_path = Path(str(Path.home()) + r"\AppData\Local\Temp\opencode\niah-serve.log")
     grid: dict[tuple[int, float], tuple[int, int]] = {}
-    with log_path.open("w", encoding="utf-8", newline="\n") as handle:
-        process = subprocess.Popen(
-            [str(rta.SERVE), str(artifact), *flags], cwd=str(REPO), stdout=handle,
-            stderr=subprocess.STDOUT, env=rta.launcher_environment(profile))
-        try:
-            if not rta.wait_for_port(args.port, time.time() + 300):
-                print("  serve never listened")
-                return 1
-            time.sleep(2.0)
-            model_id = (rta.get_json(args.port, "/v1/models").get("data") or [{}])[0].get("id")
-            for chars in lengths:
-                for depth in depths:
-                    value = needle(rng)
-                    prompt = build_prompt(haystack, chars, depth, value)
-                    answer = rta.post_json(args.port, {
-                        "model": model_id,
-                        "messages": [{"role": "user", "content": prompt}],
-                        "max_tokens": args.max_tokens, "temperature": 0.0}, 900)
-                    text = ""
-                    if answer["status"] == 200:
-                        choices = answer["payload"].get("choices") or [{}]
-                        message = choices[0].get("message") or {}
-                        # the answer may arrive in `content` or, on a reasoning lane, in
-                        # `reasoning_content`; search both, because a truncated or reformatted answer
-                        # must not read as a miss
-                        text = (message.get("content") or "") + "\n" + \
-                               (message.get("reasoning_content") or "")
-                    hit = 1 if value in text else 0
-                    tokens = (answer["payload"].get("usage") or {}).get("prompt_tokens") if \
-                        answer["status"] == 200 else None
-                    completion = (answer["payload"].get("usage") or {}).get("completion_tokens") \
-                        if answer["status"] == 200 else None
-                    grid[(chars, depth)] = (hit, tokens or 0)
-                    print(f"    {chars:>7} chars  depth {depth:>4.2f}  prompt_tokens {tokens}  "
-                          f"out {completion}  {'HIT ' if hit else 'MISS'}")
-                    if not hit:
-                        flat = " ".join(text.split())
-                        print(f"        answer: {flat[:110]!r}")
-        finally:
-            time.sleep(2.0)
-            process.terminate()
-            try:
-                process.wait(timeout=120)
-            except Exception:
-                pass
+    process, handle = start_lane(profile, rta.SERVE, artifact, port=args.port, log_path=log_path)
+    try:
+        if not wait_ready(args.port, process, timeout=300):
+            print("  serve never listened")
+            return 1
+        time.sleep(2.0)
+        model_id = (rta.get_json(args.port, "/v1/models").get("data") or [{}])[0].get("id")
+        for chars in lengths:
+            for depth in depths:
+                value = needle(rng)
+                prompt = build_prompt(haystack, chars, depth, value)
+                answer = rta.post_json(args.port, {
+                    "model": model_id,
+                    "messages": [{"role": "user", "content": prompt}],
+                    "max_tokens": args.max_tokens, "temperature": 0.0}, 900)
+                text = ""
+                if answer["status"] == 200:
+                    choices = answer["payload"].get("choices") or [{}]
+                    message = choices[0].get("message") or {}
+                    # the answer may arrive in `content` or, on a reasoning lane, in
+                    # `reasoning_content`; search both, because a truncated or reformatted answer
+                    # must not read as a miss
+                    text = (message.get("content") or "") + "\n" + \
+                           (message.get("reasoning_content") or "")
+                hit = 1 if value in text else 0
+                tokens = (answer["payload"].get("usage") or {}).get("prompt_tokens") if \
+                    answer["status"] == 200 else None
+                completion = (answer["payload"].get("usage") or {}).get("completion_tokens") \
+                    if answer["status"] == 200 else None
+                grid[(chars, depth)] = (hit, tokens or 0)
+                print(f"    {chars:>7} chars  depth {depth:>4.2f}  prompt_tokens {tokens}  "
+                      f"out {completion}  {'HIT ' if hit else 'MISS'}")
+                if not hit:
+                    flat = " ".join(text.split())
+                    print(f"        answer: {flat[:110]!r}")
+    finally:
+        time.sleep(2.0)
+        stop_engine(process, handle)
 
     print("\n  accuracy by cell (HIT/MISS), depths across:")
     print(f"    {'chars':>8} " + " ".join(f"{d:>5.2f}" for d in depths))

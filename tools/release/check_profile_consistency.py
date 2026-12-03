@@ -77,7 +77,7 @@ def main() -> int:
                  "bench_opencode_settings.py", "check_cache_capacity.py"):
         body = read(WT / "tools" / "release" / name)
         check(f"{name} starts Serve with the lane's environment",
-              "launcher_environment(" in body,
+              "launcher_environment(" in body or "start_lane(" in body,
               "a server started without the table's environment measures a configuration nobody "
               "ships: the profiles pin the CUDA wait schedule, and Popen would otherwise inherit "
               "whatever the harness happened to have")

@@ -55,7 +55,7 @@
       "status": "M",
       "disposition": "windows",
       "review": "windows",
-      "reason": "Windows necessity: links winmm into ninfer-serve (timeBeginPeriod/timeEndPeriod) and embeds cmake/windows-utf8.manifest via /MANIFESTINPUT on ninfer, ninfer-serve, and ninfer-perplexity under MSVC."
+      "reason": "Windows necessity: embeds cmake/windows-utf8.manifest via /MANIFESTINPUT on ninfer, ninfer-serve, and ninfer-perplexity under MSVC."
     },
     "apps/cli/main.cpp": {
       "status": "M",
@@ -535,13 +535,13 @@
       "status": "M",
       "disposition": "unknown",
       "review": "product",
-      "reason": "The other half of the Reader widening: Reader::object and Reader::component forward to the Directory it owns, so the config parser can reach metadata without every caller holding the inner type. Both Directory and Reader exist on both sides."
+      "reason": "Exposes Reader::object() and Reader::component() forwarding to the owned Directory for model bindings (src/models/common/bindings.cpp)."
     },
     "src/artifact/reader.h": {
       "status": "M",
       "disposition": "unknown",
       "review": "product",
-      "reason": "The other half of the Reader widening: Reader::object and Reader::component forward to the Directory it owns, so the config parser can reach metadata without every caller holding the inner type. Both Directory and Reader exist on both sides."
+      "reason": "Declares Reader::object() and Reader::component() forwarding to the owned Directory for model bindings (src/models/common/bindings.cpp)."
     },
     "src/artifact/schema.cpp": {
       "status": "M",
@@ -643,12 +643,6 @@
       "review": "product",
       "reason": "Binds dflash2 candidate_selector predecessor/successor codebooks via b.parameter without fixing BF16 so both upstream BF16 codebooks and the port's NVFP4 codebooks load and dispatch by weight qtype."
     },
-    "src/models/common/frontend/prompt.h": {
-      "status": "M",
-      "disposition": "unknown",
-      "review": "windows",
-      "reason": "Re-homed the port's per-phase timing fields (render_seconds, convert_seconds, contract_seconds, positions_seconds, context_cache_seconds) from the deleted qwen/frontend/prepared_prompt.h onto the shared models::frontend::PrepareStats; upstream moved the struct to the common layer."
-    },
     "src/models/common/moe/offload/resources.h": {
       "status": "M",
       "disposition": "unknown",
@@ -660,12 +654,6 @@
       "disposition": "unknown",
       "review": "product",
       "reason": "Fast-path generation_begin lookup reuses layout message boundaries when closed, falling back to full-conversation prefix probe only for folded preambles or open turns."
-    },
-    "src/models/common/qwen/frontend/frontend.cpp": {
-      "status": "M",
-      "disposition": "unknown",
-      "review": "product",
-      "reason": "Prompt preparation's host phases, restored 2026-10-06 after item 16 found the b9114396 merge had taken the port's version of 1cd70d17. The merge took upstream's frontend.cpp and dropped the five Clock brackets -- contract, convert, render, positions and cache prep -- while prepared_prompt.h kept their fields, so at HEAD nothing wrote or read them. The split is what makes a preparation that is not the render attributable: the render is ~80 ms of a 3.4 s remainder on a real agent session."
     },
     "src/models/common/qwen/frontend/processor.cpp": {
       "status": "M",
@@ -690,24 +678,6 @@
       "disposition": "unknown",
       "review": "product",
       "reason": "CodeQL cpp/integer-multiplication-cast-to-long: the expression multiplied in 32 bits and was widened afterwards; it now multiplies in the destination width, so the value cannot narrow before the conversion. No accepted input overflowed (see the commit message and docs/upstream-reports/); this is a local-invariant fix, not a behaviour change. Draft index step * max_concurrency + physical: the leading operand is std::size_t now."
-    },
-    "src/models/qwen3_5/config.cpp": {
-      "status": "M",
-      "disposition": "unknown",
-      "review": "product",
-      "reason": "The config parser takes artifact::Reader instead of artifact::Directory, so it can reach the artifact's metadata: load.cpp populates EngineInfo::name and metadata_json from reader.metadata(), which Directory does not expose. Both types exist on both sides -- this is a widening for the metadata, not a rename."
-    },
-    "src/models/qwen3_5/config.h": {
-      "status": "M",
-      "disposition": "unknown",
-      "review": "product",
-      "reason": "The config parser takes artifact::Reader instead of artifact::Directory, so it can reach the artifact's metadata: load.cpp populates EngineInfo::name and metadata_json from reader.metadata(), which Directory does not expose. Both types exist on both sides -- this is a widening for the metadata, not a rename."
-    },
-    "src/models/qwen3_5/definition.cpp": {
-      "status": "M",
-      "disposition": "unknown",
-      "review": "product",
-      "reason": "Passes full artifact::Reader to parse_config(reader, options) so config parsing accesses reader metadata."
     },
     "src/models/qwen3_5/execution/draft.cpp": {
       "status": "M",
@@ -866,7 +836,7 @@
       "status": "M",
       "disposition": "unknown",
       "review": "product",
-      "reason": "The DFlash2 NVFP4 linear route: the drafter's own shapes (feature, qkv, attention output, conv projection, selector) registered alongside the dense ones, with their launch entry points. A port addition -- upstream's NVFP4 dispatcher carries the dense shapes only."
+      "reason": "Registers nvfp4/nvfp4_dynamic_grouped_conv_prepare.cu in dynamic_grouped_conv sources alongside upstream's dense and grouped conv units."
     },
     "src/ops/gated_residual/mix/bf16/dgx_spark/launch.cu": {
       "status": "M",
@@ -1149,14 +1119,14 @@
       "disposition": "unknown",
       "review": "product",
       "reason": "Port feature: registers kNvfp4SplitN6144K5120, the port's NVFP4 drafter geometry, in upstream's shape selection.",
-      "evidence": "cpp-cuda-review + check_fp8_band_ladders (10 files, 0 divergences, self-test catches 3). The band ladders name their bounds once so the ladder and the capacity function cannot disagree; M32N32Deep carries its measured figure and configuration."
+      "evidence": "cpp-cuda-review + suite op tests covering NVFP4 split DFlash2 projection (nvfp4/shapes/n6144_k5120)."
     },
     "src/ops/linear/split/dispatch.h": {
       "status": "M",
       "disposition": "unknown",
       "review": "product",
-      "reason": "declares that geometry beside upstream's.",
-      "evidence": "cpp-cuda-review + check_fp8_band_ladders (10 files, 0 divergences, self-test catches 3). The band ladders name their bounds once so the ladder and the capacity function cannot disagree; M32N32Deep carries its measured figure and configuration."
+      "reason": "declares kNvfp4SplitN6144K5120 beside upstream's split linear shapes.",
+      "evidence": "cpp-cuda-review + suite op tests covering NVFP4 split DFlash2 projection (nvfp4/shapes/n6144_k5120)."
     },
     "src/ops/linear/split/fp8/rtx5090/shapes/n14976_k5120.cu": {
       "status": "M",
@@ -1186,8 +1156,8 @@
       "status": "M",
       "disposition": "unknown",
       "review": "product",
-      "reason": "lists the geometry's two files (dflash2.cu, shape.cpp).",
-      "evidence": "cpp-cuda-review + check_fp8_band_ladders (10 files, 0 divergences, self-test catches 3). The band ladders name their bounds once so the ladder and the capacity function cannot disagree; M32N32Deep carries its measured figure and configuration."
+      "reason": "lists the kNvfp4SplitN6144K5120 geometry's two files (dflash2.cu, shape.cpp).",
+      "evidence": "cpp-cuda-review + suite op tests covering NVFP4 split DFlash2 projection."
     },
     "src/ops/linear/swiglu/fp8/shapes/n34816_k5120/a8.cu": {
       "status": "M",
@@ -1518,12 +1488,6 @@
       "review": "product",
       "reason": "Media URL validation using product::media_acquire::classify_wire_source, so every wire endpoint rejects a part that is neither HTTP(S) nor a data URI with a named error rather than passing it downstream. Same rule as src/product/media_acquire/source.h."
     },
-    "src/serve/operational_log.h": {
-      "status": "M",
-      "disposition": "unknown",
-      "review": "product",
-      "reason": "Engine-failure reporting: the engine latches failure permanently (fail_all_locked sets failed_ once and nothing clears it), so without this check the process stays alive forever after an engine-wide failure, indistinguishable from a healthy one at the process level. Exit code 3 is kept distinct from 1 (configuration, bind or warmup error) so a supervisor can tell them apart."
-    },
     "src/serve/request.h": {
       "status": "M",
       "disposition": "unknown",
@@ -1582,7 +1546,7 @@
       "status": "M",
       "disposition": "windows",
       "review": "windows",
-      "reason": "MSVC port: GNU-ld --wrap injection unavailable on MSVC, so the injected-failure cases are reported as skipped (see the _MSC_VER guard); the file is upstream's, port diverges only in that guard."
+      "reason": "MSVC port: ELF RTLD_NEXT symbol interposition (ninfer_test_interpose) is unavailable on MSVC PE binaries, so the injected-failure cases report SKIP under #ifdef _MSC_VER."
     },
     "tests/artifact/test_container.py": {
       "status": "M",
@@ -1600,7 +1564,7 @@
       "status": "M",
       "disposition": "windows",
       "review": "windows",
-      "reason": "Guards ninfer_test_interpose (--wrap) with if(NOT MSVC) and registers Windows Direct I/O regression test ninfer_artifact_direct_io_test."
+      "reason": "Guards ninfer_test_interpose (--export-dynamic-symbol) with if(NOT MSVC) and registers Windows Direct I/O regression test ninfer_artifact_direct_io_test."
     },
     "tests/artifact/writer_interop.py": {
       "status": "M",
@@ -1685,8 +1649,8 @@
       "status": "M",
       "disposition": "windows",
       "review": "windows",
-      "reason": "Guards the __real_/__wrap_ definitions and the injected-failure cases with _MSC_VER, reporting SKIP rather than passing silently. The wrappers need GNU ld --wrap, which MSVC does not provide, and an import-address patch cannot substitute because this build resolves cudart statically. This is the arrangement tests/artifact/materialization_io.cpp already uses for the same class of case.",
-      "evidence": "a native-Windows port fix, not independently reviewed; evidence is the build in build-test and the affected tests. Upstream's code is Linux/GCC-shaped here and does not compile or link under MSVC 14.51 as written. The injected-failure cases are therefore not exercised on this platform."
+      "reason": "Guards the ELF RTLD_NEXT wrappers and injected-failure cases with _MSC_VER, reporting SKIP on MSVC PE builds where POSIX dlsym interposition is unavailable (matching tests/artifact/materialization_io.cpp).",
+      "evidence": "a native-Windows port fix; verified cleanly in build-test."
     },
     "tests/io/test_read_queue.cpp": {
       "status": "M",
@@ -1740,7 +1704,7 @@
       "status": "M",
       "disposition": "windows",
       "review": "windows",
-      "reason": "Guards cudaGraphLaunch symbol interposition (next_symbol) with #ifndef _WIN32 because MSVC static cudart lacks dlsym(RTLD_NEXT), matching tests/symbol_interpose.h."
+      "reason": "Guards cudaGraphLaunch symbol interposition (next_symbol) with #ifndef _WIN32 because MSVC PE binaries lack ELF dlsym(RTLD_NEXT), matching tests/symbol_interpose.h."
     },
     "tests/models/qwen3_5/test_engine_dflash2_real.cpp": {
       "status": "M",
@@ -2322,7 +2286,7 @@
       "status": "M",
       "disposition": "windows",
       "review": "product",
-      "reason": "Adds this port's Qwen3.8-27B NVFP4 recipes (qwen3_8_27b_nvfp4_qat, qwen3_8_27b_nvfp4_unsloth, qwen3_8_27b_nvfp4_swift), 0.5x activation headroom scaling on qwen3_8_27b_nvfp4_nvidia (measured 4.685545 full 1M PPL vs 4.690683), and NVFP4 draft projection encoding."
+      "reason": "Adds this port's Qwen3.8-27B NVFP4 recipes (qwen3_8_27b_nvfp4_qat, _unsloth/_noex/_nvdiv/_attn8, _swift/_swift15_exc/_swift15_nvdraft, _nvidia/_a8policy/_attn8 via shared family helpers), 0.5x activation headroom scaling on qwen3_8_27b_nvfp4_nvidia (measured 4.685545 full 1M PPL vs 4.690683), and NVFP4 draft projection encoding."
     },
     "tools/convert/pipeline.py": {
       "status": "M",

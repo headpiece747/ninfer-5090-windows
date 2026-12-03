@@ -18,7 +18,6 @@ echo Messages:   %ROOT%test_vision_messages.json
 echo.
 
 "%BIN%" "%MODEL%" ^
-  --vision ^
   --messages "%ROOT%test_vision_messages.json" ^
   --max-tokens 128 ^
   %QUASAR_ARGS%
@@ -29,10 +28,10 @@ exit /b 0
 
 :create_image
 if not defined PYTHON_EXE (
-    echo [ERROR] Python 3.11+ not found in PATH to generate sample test image.
+    echo [ERROR] Python 3.11+ not found to generate sample test image.
     exit /b 1
 )
 echo Generating sample test image using %PYTHON_EXE%...
-"%PYTHON_EXE%" -c "from PIL import Image, ImageDraw; img = Image.new('RGB', (256, 256), color=(20, 40, 160)); draw = ImageDraw.Draw(img); draw.ellipse([64, 64, 192, 192], fill=(255, 215, 0), outline=(255, 255, 255), width=4); draw.rectangle([120, 80, 136, 176], fill=(255, 255, 255)); draw.rectangle([88, 120, 168, 136], fill=(255, 255, 255)); img.save(r'%ROOT%test_image.png')"
+"%PYTHON_EXE%" -c "import pathlib, struct, zlib; w=h=256; row=b'\x00'+bytes([20,40,160]*w); ihdr=struct.pack('>IIBBBBB',w,h,8,2,0,0,0); idat=zlib.compress(row*h); chunk=lambda t,d: struct.pack('>I',len(d))+t+d+struct.pack('>I',zlib.crc32(t+d)&0xffffffff); pathlib.Path(r'%ROOT%test_image.png').write_bytes(b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',ihdr)+chunk(b'IDAT',idat)+chunk(b'IEND',b''))"
 if errorlevel 1 exit /b 1
 exit /b 0

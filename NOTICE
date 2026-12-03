@@ -93,13 +93,14 @@ Third-Party Software and Attributions:
    License: MIT (third_party/llama-jinja/LICENSE); its Unicode data tables carry the terms in
    third_party/llama-jinja/UNICODE-LICENSE.
 
-6. libcurl
+6. libcurl (optional; only when built with CURL::libcurl)
    Copyright (c) 1996-2026 Daniel Stenberg and contributors
-   License: curl (MIT-like). Linked by src/product/media_acquire for HTTP(S) media sources.
+   License: curl (MIT-like). Default Windows builds leave CURL optional and use WinHTTP in
+   src/product/media_acquire for HTTP(S) media sources.
 
 7. zlib
    Copyright (c) 1995-2024 Jean-loup Gailly and Mark Adler
-   License: zlib. Reached through libcurl and the FFmpeg runtime.
+   License: zlib. Reached through FFmpeg, libjpeg-turbo, and optional libcurl builds.
 
 8. FFmpeg Windows Shared Binaries (used in multimodal / vision builds)
    Developed by the FFmpeg developers (https://ffmpeg.org/)

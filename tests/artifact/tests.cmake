@@ -13,7 +13,8 @@ ninfer_add_test(ninfer_artifact_materialization_test
     "${CMAKE_CURRENT_LIST_DIR}/csf_selection_checks.cpp"
   LIBRARIES ninfer_artifact)
 
-# The injected-failure cases need GNU --wrap, which MSVC does not provide. The test source reports
+# The injected-failure cases rely on ELF symbol interposition (dlsym(RTLD_NEXT) via
+# ninfer_test_interpose), which MSVC PE binaries do not support. The test source reports
 # that as SKIP rather than passing silently; see materialization_io.cpp.
 if(NOT MSVC)
 ninfer_test_interpose(ninfer_artifact_materialization_test

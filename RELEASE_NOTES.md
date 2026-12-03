@@ -5,38 +5,41 @@
 A patch release over the five shipped Qwen3.8-27B `.v3.ninfer` images / eight launchers,
 bringing upstream `Neroued/ninfer@dev` up to date (`d9ad9dea4`..`22c225b60`) alongside Windows
 memory-headroom calibration, licensing completeness, and end-user packaging fixes on engine
-`68ccd9201a13`:
+`bfbcad6cdd8a`:
 
 - **Upstream Synchronization (`d9ad9dea4`..`22c225b60`) & Port Alignment**: Synchronized model,
   op, runtime, and HTTP server implementations cleanly with `Neroued/ninfer@dev` (`0` commits ahead on
   `upstream/dev`), keeping `src/models/` and `src/serve/` free of unreviewed divergence while
   retaining only Windows/MSVC portability and documented `port_delta_baseline.json` `product`
-  entries.
+  entries (and removing obsolete Windows-only timer/header/timing leftovers in `apps/serve/main.cpp`,
+  `src/serve/operational_log.h`, `src/models/common/frontend/prompt.h`, and `qwen3_5/config.*`).
 - **WDDM Headroom Bump & Virtual Commit Resilience**: Raised launcher `--memory-headroom` to
-  `1536MiB` (`295,609-403,701` KV tokens across all eight lanes, `1.24-1.41 GiB` free VRAM) and
+  `1536MiB` (`299,593-403,701` KV tokens across all eight lanes, `1.22-1.39 GiB` free VRAM) and
   hardened server/harness recovery around `cudaMallocHost` pagefile commits on 48 GiB hosts
   (`README.md` documents the `>=16 GiB` / system-managed pagefile recommendation).
 - **Release Packaging, Licensing & Converter Portability**:
   - Accompanied the LGPL v3 FFmpeg DLLs with both `FFMPEG-LICENSE.txt` (GNU LGPL v3) and
-    `FFMPEG-GPL3-LICENSE.txt` (GNU GPL v3, per LGPL v3 §4(b)), and completed third-party notices in
-    `NOTICE` (XGrammar/dlpack/picojson, toml++, libjpeg-turbo 3.2.0, FFmpeg LGPL v3, and copyright
-    years).
+    `FFMPEG-GPL3-LICENSE.txt` (GNU GPL v3, per LGPL v3 §4(b)), completed third-party notices in
+    `NOTICE` (XGrammar/dlpack/picojson, toml++, libjpeg-turbo 3.2.0, FFmpeg LGPL v3, WinHTTP vs
+    optional libcurl), and aligned `README.md` Swift 1.5 licensing attribution (`Swift Open License v1.0`).
   - Quoted `%` path variables (`--chat-template "%TEMPLATE%"`) in all eight generated `.bat`
     launchers and `launcher_env.bat` so archives extracted into directories containing spaces boot
     cleanly.
   - Added `--device {cuda,cpu}` and dependency preflight checks to `build_model.py` (before multi-GB
     Hugging Face downloads), updated `download_model.bat`, documented CUDA/MSVC/Ninja JIT
     requirements in `docs/weight-conversion.md`, added a staged `chat_templates/` lookup fallback in
-    `tools/convert/qwen4_exp.py`, and clarified OpenAI `thinking_budget` vs Anthropic
-    `thinking.budget_tokens` behavior in `docs/serving.md`.
+    `tools/convert/qwen4_exp.py`, deduplicated `tools/convert/official_recipes.py`, and clarified
+    OpenAI `thinking_budget` vs Anthropic `thinking.budget_tokens` behavior in `docs/serving.md`.
 - **Gate & CI Hardening**: Fixed `tools/release/check_test_baseline.py` timeout detection,
   `tools/release/soak.py` 4xx/5xx error accounting and prefix-reuse prompt cadence,
-  `tools/release/check_cache_capacity.py` / `probe_reasoning_effort.py` / `v3_profile_matrix.py`,
-  `tools/scripts/test_v3_compute_sanitizer.cmd` `jpeg62.dll` staging and error propagation, and
-  `.github/workflows/gpu.yml` suite exit-code propagation and PowerShell/cmd shell declaration.
+  `tools/release/check_cache_capacity.py`, `check_release_archive.py` (testing both text and vision
+  requests from a spaced extraction path), `check_host_kv.py`, `probe_reasoning_effort.py`,
+  `repro_251.py`, `bench_opencode_settings.py`, `v3_profile_matrix.py`,
+  `tools/scripts/test_v3_compute_sanitizer.cmd` (`--error-exitcode 1`, `jpeg62.dll` staging), and
+  `.github/workflows/gpu.yml` (`jpeg/` staging, suite exit-code propagation, `shell: cmd`).
 - **Verification**: `233` CTest targets (`223` executed & passed, `7` optional skipped for non-product
   `Qwen4Exp`/`Inkling2`/CLI-arg tests, `3` expected baselined failures on `qwen3_5` `dflash`/`moe`/`moe_offload`
-  with `qwen3_8_27b_nvfp4qat.v3.ninfer`; `check_test_baseline.py` reports `230/233`), `check_test_mutation.py` (`MUTATION_EXIT=0`), `8` host ASan tests clean (`FAILED=0`), `5`-test `compute-sanitizer --tool memcheck` subset clean (`68`, `73`, `366`, `35`, `219` cases), `8/8` live launchers verified (`295,609-403,701` KV tokens, text & image HTTP `200`), `3.0 min` live `soak.py` (`309` requests, `0` failures, `99.6%` multi-turn prefix reuse), `5/5` cache capacity hold (`98.5%`), and extracted archive acceptance from a spaced path (`build_model --list`, `tools.convert --help`, live chat HTTP `200`) on engine `68ccd9201a13` (archive size and SHA-256 recorded in `docs/designs/release-v1.2.7/plan.md`).
+  with `qwen3_8_27b_nvfp4qat.v3.ninfer`; `check_test_baseline.py` reports `230/233`), `check_test_mutation.py` (`MUTATION_EXIT=0`), `8` host ASan tests clean (`FAILED=0`), `5`-test `compute-sanitizer --tool memcheck --error-exitcode 1` subset clean (`68`, `73`, `366`, `35`, `219` cases, `ERROR SUMMARY: 0 errors`), 8-lane fingerprint folded (`+0.3%` median), `8/8` live launchers verified (`299,593-403,701` KV tokens, text & image HTTP `200`), `3.0 min` live `soak.py` (`309` requests, `0` failures, `99.6%` multi-turn prefix reuse), `5/5` cache capacity hold, and extracted archive acceptance (text & vision HTTP `200`, `build_model --list`, `tools.convert --help`) on engine `bfbcad6cdd8a` (archive size and SHA-256 recorded in `docs/designs/release-v1.2.7/plan.md`).
 
 ---
 
@@ -313,19 +316,19 @@ that earlier builds shipped.
 
 | Launcher | Artifact | Spec | Vision | Context | Decode | Draft accept |
 | --- | --- | --- | --- | --- | --- | --- |
-| `start_quasar_v3_dflash2_vision.bat` | QUASAR QAT | DFlash2 (7) | yes | 262,144 | **375 tok/s** | 59.9% |
+| `start_quasar_v3_dflash2_vision.bat` | QUASAR QAT | DFlash2 (7) | yes | 262,144 | **376 tok/s** | 59.9% |
 | `start_quasar_v3_mtp4_vision.bat` | QUASAR QAT | MTP (4) | yes | 262,144 | 225 tok/s | 56.1% |
 | `start_ninfer_v3_dflash2_vision.bat` | NVFP4-full no-ex | DFlash2 (9) | yes | 262,144 | **279 tok/s** | 32.8% |
-| `start_ninfer_v3_mtp4_vision.bat` | NVFP4-full | MTP (4) | yes | 262,144 | 195 tok/s | 60.8% |
-| `start_swift_v3_dflash2_vision.bat` | Swift 1.5 | DFlash2 (7) | yes | 262,144 | **389 tok/s** | 63.5% |
+| `start_ninfer_v3_mtp4_vision.bat` | NVFP4-full | MTP (4) | yes | 262,144 | 207 tok/s | 52.9% |
+| `start_swift_v3_dflash2_vision.bat` | Swift 1.5 | DFlash2 (7) | yes | 262,144 | **392 tok/s** | 63.5% |
 | `start_swift_v3_mtp4_vision.bat` | Swift 1.5 | MTP (5) | yes | 262,144 | 246 tok/s | 60.7% |
-| `start_nvidia_v3_dflash2_vision.bat` | NVIDIA | DFlash2 (9) | yes | 262,144 | **353 tok/s** | 45.5% |
-| `start_nvidia_v3_mtp4_vision.bat` | NVIDIA | MTP (4) | yes | 262,144 | 199 tok/s | 47.4% |
+| `start_nvidia_v3_dflash2_vision.bat` | NVIDIA | DFlash2 (9) | yes | 262,144 | **350 tok/s** | 45.5% |
+| `start_nvidia_v3_mtp4_vision.bat` | NVIDIA | MTP (4) | yes | 262,144 | 206 tok/s | 63.1% |
 
 Every number was measured on an RTX 5090 with the exact arguments the launcher passes; every context
 ceiling is the highest value the engine accepts for that configuration -- the next step up is refused,
 not degraded. Decode is the column with the caveat (historical KV selection measured on 2026-10-13;
-current table folded on 2026-12-02 against engine `68ccd9201a13` after post-review C++/CUDA fixes):
+current table folded on 2026-12-03 against engine `bfbcad6cdd8a` after post-audit C++/CMake cleanups):
 `start_swift_v3_dflash2_vision.bat` read 261.6, 290.8, 293.8, 295.5 and 319.3 tok/s in five runs on this
 machine - 22% from lowest to highest - and `start_ninfer_v3_mtp4_vision.bat` read 186.6 to 212.8. Decode
 moves with the card's thermal and power state, which is machine-specific, so no temperature is a target and
@@ -338,7 +341,7 @@ figure. Compare lanes to each other and expect your own absolute figures to diff
 across sessions, so it is the column to trust in a comparison. Each row carries the identity of what
 measured it, that cell's own spread and the run level it was taken at in
 `tools/release/lane_figures.json`, which also carries the card state where the run recorded one and which
-the pre-commit hook checks; the table above reflects engine `68ccd9201a13` (2026-12-02 8-lane fold), superseding the
+the pre-commit hook checks; the table above reflects engine `bfbcad6cdd8a` (2026-12-03 8-lane fold), superseding the
 2026-09-30 table, the 2026-10-07 re-measurement (10.3-48.7% lower on seven lanes), the 2026-10-09
 pass, and the 2026-10-13 KV-dtype pass (`lane_figures.json` records each row).
 **Three lanes ship `--kv-dtype k8v4`** - `start_quasar_v3_dflash2_vision.bat`,
@@ -404,8 +407,8 @@ is documented engine behaviour rather than a defect: acceptance compares a propo
 against the target argmax for its verify column, and the maintainer notes state that
 speculation "does not impose token or logits equality between different quantization,
 prefill or kernel paths" — the batched verify kernel is not the single-token decode path,
-so a near-tie can flip. Speculation measured roughly 2.3-4.6x faster across the current lanes
-(195.0-389.4 tok/s across all eight shipped profiles vs 80.1-84.8 tok/s non-speculative baseline).
+so a near-tie can flip. Speculation measured roughly 2.4-4.6x faster across the current lanes
+(206.4-391.7 tok/s across all eight shipped profiles vs 80.1-84.8 tok/s non-speculative baseline).
 
 ## Fixed in 1.1.0
 
@@ -441,8 +444,8 @@ so a near-tie can flip. Speculation measured roughly 2.3-4.6x faster across the 
 ## Known limitations
 
 - Every shipped profile reaches the full 262,144 context with Vision on the current five-image
-  product (`295,609-403,701` KV token capacity verified with `--memory-headroom 1536MiB` across all
-  eight launchers on engine `68ccd9201a13`). Earlier builds had capped the retired NVFP4 image
+  product (`299,593-403,701` KV token capacity verified with `--memory-headroom 1536MiB` across all
+  eight launchers on engine `bfbcad6cdd8a`). Earlier builds had capped the retired NVFP4 image
   because it carried 19.7 GiB of device weights.
 - **Upstream tracks an intermittent CUDA illegal-access failure under sustained MTP use**
   ([Neroued/ninfer#208](https://github.com/Neroued/ninfer/issues/208), open). It was reported against

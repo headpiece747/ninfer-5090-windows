@@ -17,11 +17,12 @@ from __future__ import annotations
 
 import json
 import sys
+from datetime import date
 from pathlib import Path
 
 BASELINE = Path(sys.argv[1] if len(sys.argv) > 1 else "tools/release/test_baseline.json")
 ADDED = int(sys.argv[2]) if len(sys.argv) > 2 else 1
-RECORDED = sys.argv[3] if len(sys.argv) > 3 else "2026-09-30"
+RECORDED = sys.argv[3] if len(sys.argv) > 3 else date.today().isoformat()
 DESCRIPTION = sys.argv[4] if len(sys.argv) > 4 else ""
 
 payload = json.loads(BASELINE.read_text(encoding="utf-8"))

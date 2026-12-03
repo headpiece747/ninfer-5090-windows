@@ -59,7 +59,6 @@ public:
                       bool auth_enabled) const;
     void server_stopped() const;
     void server_failure(bool serving, std::string_view detail) const;
-    void engine_failure() const;
 
 private:
     void write(OperationalRecord record) const;

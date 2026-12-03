@@ -181,10 +181,10 @@ def main() -> int:
         )
         named += 1
         if named >= 20:
-            print("    ... (truncated; full report in .jscpd-report.json)")
+            print(f"    ... (truncated; full report in {report})")
             break
     if named == 0:
-        print("    jscpd reported a failure it did not itemize; read .jscpd-report.json")
+        print(f"    jscpd reported a failure it did not itemize; read {report}")
     print("  Refactor, or if the copy is deliberate, record it by re-seeding the baseline.")
     return 1
 

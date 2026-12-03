@@ -273,19 +273,6 @@ def qwen3_8_27b_nvfp4_qat(model, recipe, sources):
     add_proposal(recipe, source=model.source("text/output_head", base))
 
 
-# The Swift checkpoint's attention and GDN projections are ModelOpt FP8, and importing them is what
-# leaves 9 GiB of 8-bit weights in the artifact. They are re-encoded to NVFP4 from the finetune's own
-# BF16 source instead -- the choice NVFP4-full made for its source's 233 FP8 matrices. See
-# docs/maintainer/artifact-conventions.md, section 1.
-_ATTENTION_MODULES = {
-    "query": "self_attn.q_proj", "gate": "self_attn.q_proj", "key": "self_attn.k_proj",
-    "value": "self_attn.v_proj", "output": "self_attn.o_proj",
-}
-_GDN_MODULES = {
-    "query": "linear_attn.in_proj_qkv", "key": "linear_attn.in_proj_qkv",
-    "value": "linear_attn.in_proj_qkv", "z": "linear_attn.in_proj_z",
-    "output": "linear_attn.out_proj",
-}
 # Parameter role -> module path in a ModelOpt checkpoint, for the sites a recipe re-encodes. The fused
 # parents share one activation, so `attention/{query,gate}` and the three GDN input projections each map
 # to a single module and take one divisor between them.
@@ -301,6 +288,28 @@ _SITE_MODULES = {
     ("gdn", "z"): "linear_attn.in_proj_z",
     ("gdn", "output"): "linear_attn.out_proj",
 }
+
+
+def _site_module(name: str) -> str:
+    parts = name.split("/")
+    module = _SITE_MODULES.get((parts[3], parts[-1]))
+    if module is None:
+        raise ValueError(f"{name}: no NVFP4 site is registered for this projection")
+    return module
+
+
+def _assign_nvfp4_with_divisor(recipe, name: str, parameter, divisor: float, *,
+                               source=None, activation_policy: str = "AllowA4") -> None:
+    kwargs = {"source": source} if source is not None else {}
+    recipe.assign(
+        name,
+        format="nvfp4",
+        method=nvfp4_maxabs,
+        activation_policy=activation_policy,
+        **kwargs,
+    )
+    for input_name in parameter.inputs:
+        recipe.use(name, input_name, auxiliaries={"activation_input_divisor": divisor})
 
 
 def _activation_divisor(store, prefix: str, module: str) -> float:
@@ -320,25 +329,16 @@ def _activation_divisor(store, prefix: str, module: str) -> float:
     return (1.0 if already_nvfp4 else 6.0) / scale
 
 
-def qwen3_8_27b_nvfp4_swift(model, recipe, sources):
-    """Swift re-encoded to match the shipped artifacts: no FP8 code word reaches the artifact.
-
-    Attention and GDN are encoded to NVFP4 from the finetune's BF16 source, and both W8 endpoints
-    are Q8 from that source, which is what the two shipped artifacts bind. The MLP stays imported
-    from ModelOpt's NVFP4 codes, which is lossless. Its draft stays Q8: the NVFP4 rule the other three
-    lines use was tried here and *lost* 3.2 acceptance points on the DFlash2 lane (57.7% against 60.9%),
-    which is the rule's point -- a draft encoding is measured per target, and this target's hidden states
-    are not the stock ones. Device weights therefore sit inside the envelope that reaches the full
-    native context.
-    """
+def _encode_swift(model, recipe, sources, *, bf16_exceptions: bool = False,
+                  nvfp4_draft: bool = False) -> None:
     if "num_experts" in model.config:
         raise ValueError("this official recipe requires Qwen3.5 Dense mathematics")
     _optional(model, recipe)
+    if nvfp4_draft:
+        _nvfp4_draft(recipe, model, sources)
     base = sources["base"]
     bf16 = sources["swift_bf16"]
     prefix = "model.language_model." if "text_config" in base.config else "model."
-    # Both published artifacts bind q8_g32_fp16 to both W8 endpoints, and the base source owns them;
-    # taking them from the BF16 source also avoids re-encoding the head from its NVFP4 codes.
     _assign(recipe, "text/token_embedding", Q8,
             source=model.source("text/token_embedding", bf16))
     for name, parameter in model.parameters.items():
@@ -351,6 +351,11 @@ def qwen3_8_27b_nvfp4_swift(model, recipe, sources):
         if name == "text/output_head":
             _assign(recipe, name, Q8, source=model.source(name, bf16))
             continue
+        parts = name.split("/")
+        if bf16_exceptions and len(parts) >= 4 and _is_bf16_exception(int(parts[2]), parts[3], parts[-1]):
+            recipe.assign(name, format="bf16", method=cast_direct,
+                          source=model.source(name, bf16))
+            continue
         if "/mlp/" in name:
             recipe.assign(
                 name,
@@ -360,24 +365,23 @@ def qwen3_8_27b_nvfp4_swift(model, recipe, sources):
                 activation_policy="AllowA4",
             )
             continue
-        role = name.rsplit("/", 1)[1]
-        modules = _ATTENTION_MODULES if "/attention/" in name else _GDN_MODULES
-        module = modules.get(role)
-        if module is None:
-            raise ValueError(f"{name}: no NVFP4 site is registered for this projection")
-        divisor = _activation_divisor(base, f"{prefix}layers.{name.split('/')[2]}.", module)
-        recipe.assign(
-            name,
-            format="nvfp4",
-            method=nvfp4_maxabs,
-            source=model.source(name, bf16),
-            activation_policy="AllowA4",
-        )
-        for input_name in parameter.inputs:
-            recipe.use(
-                name, input_name, auxiliaries={"activation_input_divisor": divisor}
-            )
+        divisor = _activation_divisor(base, f"{prefix}layers.{parts[2]}.", _site_module(name))
+        _assign_nvfp4_with_divisor(recipe, name, parameter, divisor, source=model.source(name, bf16))
     add_proposal(recipe, source=model.source("text/output_head", bf16))
+
+
+def qwen3_8_27b_nvfp4_swift(model, recipe, sources):
+    """Swift re-encoded to match the shipped artifacts: no FP8 code word reaches the artifact.
+
+    Attention and GDN are encoded to NVFP4 from the finetune's BF16 source, and both W8 endpoints
+    are Q8 from that source, which is what the two shipped artifacts bind. The MLP stays imported
+    from ModelOpt's NVFP4 codes, which is lossless. Its draft stays Q8: the NVFP4 rule the other three
+    lines use was tried here and *lost* 3.2 acceptance points on the DFlash2 lane (57.7% against 60.9%),
+    which is the rule's point -- a draft encoding is measured per target, and this target's hidden states
+    are not the stock ones. Device weights therefore sit inside the envelope that reaches the full
+    native context.
+    """
+    _encode_swift(model, recipe, sources)
 
 
 # nvfp4full keeps these nine parents BF16 rather than encoding them, and the same pattern *lost* on
@@ -448,6 +452,75 @@ def _calibrated_divisor(calibration: dict, name: str) -> float:
         raise ValueError(f"{site}: the calibration carries no divisor for this site") from error
 
 
+def _encode_unsloth(model, recipe, sources, *, bf16_exceptions: bool = True,
+                    use_nvidia_divisors: bool = False, fp8_residual: bool = False) -> None:
+    if "num_experts" in model.config:
+        raise ValueError("this official recipe requires Qwen3.5 Dense mathematics")
+    _optional(model, recipe)
+    _nvfp4_draft(recipe, model, sources)
+    quantized = sources["quantized"]
+    nvidia = sources["nvidia"] if use_nvidia_divisors else None
+    nvidia_prefix = (
+        ("model.language_model." if "text_config" in nvidia.config else "model.")
+        if nvidia is not None else ""
+    )
+    calibration = None if fp8_residual else load_calibration()
+    _assign(recipe, "text/token_embedding", Q8)
+    for name, parameter in model.parameters.items():
+        if not name.startswith("text/") or not parameter.projection:
+            continue
+        if name == "text/token_embedding":
+            continue
+        if name == "text/output_head":
+            _assign(recipe, name, Q8)
+            continue
+        if name.endswith(("/gdn/a_projection", "/gdn/b_projection")):
+            recipe.assign(name, source=model.source(name, quantized))
+            continue
+        parts = name.split("/")
+        layer = int(parts[2]) if name.startswith("text/layers/") else -1
+        if bf16_exceptions and _is_bf16_exception(layer, parts[3], parts[-1]):
+            _assign(recipe, name, "bf16")
+            continue
+        if "/mlp/" in name and layer < 56:
+            recipe.assign(
+                name,
+                format="nvfp4",
+                method=import_encoded,
+                source=model.source(name, quantized, "nvfp4"),
+                activation_policy="AllowA4",
+            )
+            continue
+        if fp8_residual:
+            recipe.assign(
+                name,
+                format=FP8,
+                method=import_encoded,
+                source=model.source(name, quantized, FP8),
+                activation_policy="AllowA8",
+            )
+            continue
+        assert calibration is not None
+        if nvidia is not None:
+            if "/mlp/" in name:
+                if name.endswith(("/mlp/gate", "/mlp/up")):
+                    module = "mlp.gate_up_projection"
+                elif name.endswith("/mlp/down"):
+                    module = "mlp.down_projection"
+                else:
+                    raise ValueError(f"{name}: no NVFP4 site is registered for this projection")
+                try:
+                    divisor = _activation_divisor(nvidia, f"{nvidia_prefix}layers.{parts[2]}.", module)
+                except ValueError:
+                    divisor = _calibrated_divisor(calibration, name)
+            else:
+                divisor = _activation_divisor(nvidia, f"{nvidia_prefix}layers.{parts[2]}.", _site_module(name))
+        else:
+            divisor = _calibrated_divisor(calibration, name)
+        _assign_nvfp4_with_divisor(recipe, name, parameter, divisor)
+    add_proposal(recipe, source=model.source("text/output_head", sources["base"]))
+
+
 def qwen3_8_27b_nvfp4_unsloth(model, recipe, sources):
     """The unsloth-sourced line: its NVFP4 MLP codes imported, everything FP8 re-encoded.
 
@@ -471,51 +544,7 @@ def qwen3_8_27b_nvfp4_unsloth(model, recipe, sources):
     another quantization's stored scales measured 2.2% / 0.45% worse on the fixed corpus, and the
     sites whose input is a derived intermediate (MLP down) are the ones that move most.
     """
-    if "num_experts" in model.config:
-        raise ValueError("this official recipe requires Qwen3.5 Dense mathematics")
-    _optional(model, recipe)
-    _nvfp4_draft(recipe, model, sources)
-    quantized = sources["quantized"]
-    calibration = load_calibration()
-    _assign(recipe, "text/token_embedding", Q8)
-    for name, parameter in model.parameters.items():
-        if not name.startswith("text/") or not parameter.projection:
-            continue
-        if name == "text/token_embedding":
-            continue
-        if name == "text/output_head":
-            _assign(recipe, name, Q8)
-            continue
-        if name.endswith(("/gdn/a_projection", "/gdn/b_projection")):
-            recipe.assign(name, source=model.source(name, quantized))
-            continue
-        layer = int(name.split("/")[2]) if name.startswith("text/layers/") else -1
-        if _is_bf16_exception(layer, name.split("/")[3], name.rsplit("/", 1)[1]):
-            # BF16 from the base checkpoint: this source keeps these FP8, so the direct values come
-            # from `--model`, and the site takes no activation divisor because it runs at A16.
-            _assign(recipe, name, "bf16")
-            continue
-        if "/mlp/" in name and layer < 56:
-            recipe.assign(
-                name,
-                format="nvfp4",
-                method=import_encoded,
-                source=model.source(name, quantized, "nvfp4"),
-                activation_policy="AllowA4",
-            )
-            continue
-        divisor = _calibrated_divisor(calibration, name)
-        recipe.assign(
-            name,
-            format="nvfp4",
-            method=nvfp4_maxabs,
-            activation_policy="AllowA4",
-        )
-        for input_name in parameter.inputs:
-            recipe.use(name, input_name, auxiliaries={"activation_input_divisor": divisor})
-    # The proposal indexes the head's rows, so it must be derived from the same head the artifact
-    # binds -- which is the default source, `--model`, not the quantized one.
-    add_proposal(recipe, source=model.source("text/output_head", sources["base"]))
+    _encode_unsloth(model, recipe, sources, bf16_exceptions=True)
 
 
 def qwen3_8_27b_nvfp4_unsloth_noex(model, recipe, sources):
@@ -527,44 +556,7 @@ def qwen3_8_27b_nvfp4_unsloth_noex(model, recipe, sources):
     uses) is better. The NVIDIA artifact achieves 61.5% acceptance against nvfp4full's
     53.8% on DFlash2; this experiment isolates whether the BF16 exceptions are the cause.
     """
-    if "num_experts" in model.config:
-        raise ValueError("this official recipe requires Qwen3.5 Dense mathematics")
-    _optional(model, recipe)
-    _nvfp4_draft(recipe, model, sources)
-    quantized = sources["quantized"]
-    calibration = load_calibration()
-    _assign(recipe, "text/token_embedding", Q8)
-    for name, parameter in model.parameters.items():
-        if not name.startswith("text/") or not parameter.projection:
-            continue
-        if name == "text/token_embedding":
-            continue
-        if name == "text/output_head":
-            _assign(recipe, name, Q8)
-            continue
-        if name.endswith(("/gdn/a_projection", "/gdn/b_projection")):
-            recipe.assign(name, source=model.source(name, quantized))
-            continue
-        layer = int(name.split("/")[2]) if name.startswith("text/layers/") else -1
-        if "/mlp/" in name and layer < 56:
-            recipe.assign(
-                name,
-                format="nvfp4",
-                method=import_encoded,
-                source=model.source(name, quantized, "nvfp4"),
-                activation_policy="AllowA4",
-            )
-            continue
-        divisor = _calibrated_divisor(calibration, name)
-        recipe.assign(
-            name,
-            format="nvfp4",
-            method=nvfp4_maxabs,
-            activation_policy="AllowA4",
-        )
-        for input_name in parameter.inputs:
-            recipe.use(name, input_name, auxiliaries={"activation_input_divisor": divisor})
-    add_proposal(recipe, source=model.source("text/output_head", sources["base"]))
+    _encode_unsloth(model, recipe, sources, bf16_exceptions=False)
 
 
 def qwen3_8_27b_nvfp4_unsloth_nvdiv(model, recipe, sources):
@@ -583,72 +575,7 @@ def qwen3_8_27b_nvfp4_unsloth_nvdiv(model, recipe, sources):
     class that transferred exactly when checked against the published profile's
     divisors (53.4925 at layer 0's GDN input, identical in three artifacts).
     """
-    if "num_experts" in model.config:
-        raise ValueError("this official recipe requires Qwen3.5 Dense mathematics")
-    _optional(model, recipe)
-    _nvfp4_draft(recipe, model, sources)
-    quantized = sources["quantized"]
-    nvidia = sources["nvidia"]
-    calibration = load_calibration()
-    prefix = "model.language_model." if "text_config" in nvidia.config else "model."
-    _assign(recipe, "text/token_embedding", Q8)
-    for name, parameter in model.parameters.items():
-        if not name.startswith("text/") or not parameter.projection:
-            continue
-        if name == "text/token_embedding":
-            continue
-        if name == "text/output_head":
-            _assign(recipe, name, Q8)
-            continue
-        if name.endswith(("/gdn/a_projection", "/gdn/b_projection")):
-            recipe.assign(name, source=model.source(name, quantized))
-            continue
-        layer = int(name.split("/")[2]) if name.startswith("text/layers/") else -1
-        if "/mlp/" in name and layer < 56:
-            recipe.assign(
-                name,
-                format="nvfp4",
-                method=import_encoded,
-                source=model.source(name, quantized, "nvfp4"),
-                activation_policy="AllowA4",
-            )
-            continue
-        if "/mlp/" in name:
-            # Layers 56-63: re-encode from BF16. NVIDIA's checkpoint stores no input_scale
-            # for its NVFP4 MLP sites, so fall back to the fork's calibration divisor.
-            if name.endswith(("/mlp/gate", "/mlp/up")):
-                module = "mlp.gate_up_projection"
-            elif name.endswith("/mlp/down"):
-                module = "mlp.down_projection"
-            else:
-                raise ValueError(f"{name}: no NVFP4 site is registered for this projection")
-            try:
-                divisor = _activation_divisor(nvidia, f"{prefix}layers.{name.split('/')[2]}.", module)
-            except ValueError:
-                divisor = _calibrated_divisor(calibration, name)
-            recipe.assign(
-                name,
-                format="nvfp4",
-                method=nvfp4_maxabs,
-                activation_policy="AllowA4",
-            )
-            for input_name in parameter.inputs:
-                recipe.use(name, input_name, auxiliaries={"activation_input_divisor": divisor})
-            continue
-        block, role = name.split("/")[3], name.rsplit("/", 1)[1]
-        module = _SITE_MODULES.get((block, role))
-        if module is None:
-            raise ValueError(f"{name}: no NVFP4 site is registered for this projection")
-        divisor = _activation_divisor(nvidia, f"{prefix}layers.{name.split('/')[2]}.", module)
-        recipe.assign(
-            name,
-            format="nvfp4",
-            method=nvfp4_maxabs,
-            activation_policy="AllowA4",
-        )
-        for input_name in parameter.inputs:
-            recipe.use(name, input_name, auxiliaries={"activation_input_divisor": divisor})
-    add_proposal(recipe, source=model.source("text/output_head", sources["base"]))
+    _encode_unsloth(model, recipe, sources, bf16_exceptions=False, use_nvidia_divisors=True)
 
 
 def qwen3_8_27b_nvfp4_swift15_exc(model, recipe, sources):
@@ -663,56 +590,7 @@ def qwen3_8_27b_nvfp4_swift15_exc(model, recipe, sources):
     measured per checkpoint, not carried -- so it is measured here again on the new finetune
     before it can be adopted.
     """
-    if "num_experts" in model.config:
-        raise ValueError("this official recipe requires Qwen3.5 Dense mathematics")
-    _optional(model, recipe)
-    base = sources["base"]
-    bf16 = sources["swift_bf16"]
-    prefix = "model.language_model." if "text_config" in base.config else "model."
-    _assign(recipe, "text/token_embedding", Q8,
-            source=model.source("text/token_embedding", bf16))
-    for name, parameter in model.parameters.items():
-        if not name.startswith("text/") or not parameter.projection:
-            continue
-        if name == "text/token_embedding" or name.endswith(
-            ("/gdn/a_projection", "/gdn/b_projection")
-        ):
-            continue
-        if name == "text/output_head":
-            _assign(recipe, name, Q8, source=model.source(name, bf16))
-            continue
-        parts = name.split("/")
-        if len(parts) >= 4 and _is_bf16_exception(int(parts[2]), parts[3], parts[-1]):
-            recipe.assign(name, format="bf16", method=cast_direct,
-                          source=model.source(name, bf16))
-            continue
-        if "/mlp/" in name:
-            recipe.assign(
-                name,
-                format="nvfp4",
-                method=import_encoded,
-                source=model.source(name, base, "nvfp4"),
-                activation_policy="AllowA4",
-            )
-            continue
-        role = name.rsplit("/", 1)[1]
-        modules = _ATTENTION_MODULES if "/attention/" in name else _GDN_MODULES
-        module = modules.get(role)
-        if module is None:
-            raise ValueError(f"{name}: no NVFP4 site is registered for this projection")
-        divisor = _activation_divisor(base, f"{prefix}layers.{parts[2]}.", module)
-        recipe.assign(
-            name,
-            format="nvfp4",
-            method=nvfp4_maxabs,
-            source=model.source(name, bf16),
-            activation_policy="AllowA4",
-        )
-        for input_name in parameter.inputs:
-            recipe.use(
-                name, input_name, auxiliaries={"activation_input_divisor": divisor}
-            )
-    add_proposal(recipe, source=model.source("text/output_head", bf16))
+    _encode_swift(model, recipe, sources, bf16_exceptions=True)
 
 
 def qwen3_8_27b_nvfp4_swift15_nvdraft(model, recipe, sources):
@@ -738,73 +616,11 @@ def qwen3_8_27b_nvfp4_swift15_nvdraft(model, recipe, sources):
     hidden states, and this target's are not the stock ones. So this recipe buys context reach with
     acceptance, and which side wins is a measurement rather than a preference.
     """
-    if "num_experts" in model.config:
-        raise ValueError("this official recipe requires Qwen3.5 Dense mathematics")
-    _optional(model, recipe)
-    _nvfp4_draft(recipe, model, sources)
-    base = sources["base"]
-    bf16 = sources["swift_bf16"]
-    prefix = "model.language_model." if "text_config" in base.config else "model."
-    _assign(recipe, "text/token_embedding", Q8,
-            source=model.source("text/token_embedding", bf16))
-    for name, parameter in model.parameters.items():
-        if not name.startswith("text/") or not parameter.projection:
-            continue
-        if name == "text/token_embedding" or name.endswith(
-            ("/gdn/a_projection", "/gdn/b_projection")
-        ):
-            continue
-        if name == "text/output_head":
-            _assign(recipe, name, Q8, source=model.source(name, bf16))
-            continue
-        if "/mlp/" in name:
-            recipe.assign(
-                name,
-                format="nvfp4",
-                method=import_encoded,
-                source=model.source(name, base, "nvfp4"),
-                activation_policy="AllowA4",
-            )
-            continue
-        role = name.rsplit("/", 1)[1]
-        modules = _ATTENTION_MODULES if "/attention/" in name else _GDN_MODULES
-        module = modules.get(role)
-        if module is None:
-            raise ValueError(f"{name}: no NVFP4 site is registered for this projection")
-        divisor = _activation_divisor(base, f"{prefix}layers.{name.split('/')[2]}.", module)
-        recipe.assign(
-            name,
-            format="nvfp4",
-            method=nvfp4_maxabs,
-            source=model.source(name, bf16),
-            activation_policy="AllowA4",
-        )
-        for input_name in parameter.inputs:
-            recipe.use(
-                name, input_name, auxiliaries={"activation_input_divisor": divisor}
-            )
-    add_proposal(recipe, source=model.source("text/output_head", bf16))
+    _encode_swift(model, recipe, sources, nvfp4_draft=True)
 
 
-def qwen3_8_27b_nvfp4_nvidia(model, recipe, sources):
-    """The ModelOpt-sourced line: its NVFP4 MLP imported, its FP8 attention re-encoded.
-
-    Measured from the checkpoint: MLP on all 64 layers and `lm_head` are NVFP4 (193 sites with a
-    `weight_scale_2`), while attention and linear-attention are FP8 (208 sites), each carrying an
-    `input_scale` from NVIDIA's own Local-Hessian calibration over 2048 samples.
-
-    That calibration is reusable here without a corpus because the divisor probes which form applies:
-    an already-NVFP4 site records `amax / (6 * 448)` (`1 / input_scale`), and an FP8 site records
-    `amax / 448` (`6 / input_scale`). Re-encoded attention and linear-attention sites bind `0.5 *` of that
-    derived divisor (doubling activation headroom against `__NV_SATFINITE` clipping in `nvfp4.cuh`).
-    The sites re-encoded here are the ones whose input is the hidden state, which is the class that
-    transferred exactly when checked against the published profile's divisors (53.4925 at layer 0's GDN
-    input before the `0.5 *` scaling, identical across three source checkpoints).
-
-    `lm_head` is NVFP4 in the source but is re-encoded to Q8 from the BF16 base, as the shipped
-    artifacts bind. `gdn/a_projection` and `gdn/b_projection` are BF16: at (96, 5120) the NVFP4 layout
-    cannot hold them.
-    """
+def _encode_nvidia(model, recipe, sources, *, divisor_scale: float = 1.0,
+                   residual_policy: str = "AllowA4", fp8_attention: bool = False) -> None:
     if "num_experts" in model.config:
         raise ValueError("this official recipe requires Qwen3.5 Dense mathematics")
     _optional(model, recipe)
@@ -833,24 +649,43 @@ def qwen3_8_27b_nvfp4_nvidia(model, recipe, sources):
                 activation_policy="AllowA4",
             )
             continue
-        block, role = name.split("/")[3], name.rsplit("/", 1)[1]
-        module = _SITE_MODULES.get((block, role))
-        if module is None:
-            raise ValueError(f"{name}: no NVFP4 site is registered for this projection")
-        # Measured 6-point activation-divisor U-curve [0.25..1.25] (2026-12-02, fp8 KV): 0.5x doubles
-        # activation headroom against __NV_SATFINITE clipping in nvfp4.cuh and minimizes both quick PPL
-        # (-0.273%) and full 1M PPL (4.685545 vs 4.690683 at 1.0x), while improving 20-prompt
-        # DOCUMENTED_SAMPLING acceptance/decode on DFlash2 (+0.81pp / +1.5%) and MTP4 (+2.58pp / +4.0%).
-        divisor = 0.5 * _activation_divisor(quantized, f"{prefix}layers.{name.split('/')[2]}.", module)
-        recipe.assign(
-            name,
-            format="nvfp4",
-            method=nvfp4_maxabs,
-            activation_policy="AllowA4",
+        parts = name.split("/")
+        if fp8_attention and parts[3] == "attention":
+            recipe.assign(
+                name,
+                format=FP8,
+                method=import_encoded,
+                source=model.source(name, quantized, FP8),
+                activation_policy="AllowA8",
+            )
+            continue
+        divisor = divisor_scale * _activation_divisor(
+            quantized, f"{prefix}layers.{parts[2]}.", _site_module(name)
         )
-        for input_name in parameter.inputs:
-            recipe.use(name, input_name, auxiliaries={"activation_input_divisor": divisor})
+        _assign_nvfp4_with_divisor(recipe, name, parameter, divisor, activation_policy=residual_policy)
     add_proposal(recipe, source=model.source("text/output_head", base))
+
+
+def qwen3_8_27b_nvfp4_nvidia(model, recipe, sources):
+    """The ModelOpt-sourced line: its NVFP4 MLP imported, its FP8 attention re-encoded.
+
+    Measured from the checkpoint: MLP on all 64 layers and `lm_head` are NVFP4 (193 sites with a
+    `weight_scale_2`), while attention and linear-attention are FP8 (208 sites), each carrying an
+    `input_scale` from NVIDIA's own Local-Hessian calibration over 2048 samples.
+
+    That calibration is reusable here without a corpus because the divisor probes which form applies:
+    an already-NVFP4 site records `amax / (6 * 448)` (`1 / input_scale`), and an FP8 site records
+    `amax / 448` (`6 / input_scale`). Re-encoded attention and linear-attention sites bind `0.5 *` of that
+    derived divisor (doubling activation headroom against `__NV_SATFINITE` clipping in `nvfp4.cuh`).
+    The sites re-encoded here are the ones whose input is the hidden state, which is the class that
+    transferred exactly when checked against the published profile's divisors (53.4925 at layer 0's GDN
+    input before the `0.5 *` scaling, identical across three source checkpoints).
+
+    `lm_head` is NVFP4 in the source but is re-encoded to Q8 from the BF16 base, as the shipped
+    artifacts bind. `gdn/a_projection` and `gdn/b_projection` are BF16: at (96, 5120) the NVFP4 layout
+    cannot hold them.
+    """
+    _encode_nvidia(model, recipe, sources, divisor_scale=0.5)
 
 
 def qwen3_8_27b_nvfp4_nvidia_a8policy(model, recipe, sources):
@@ -893,49 +728,7 @@ def qwen3_8_27b_nvfp4_nvidia_a8policy(model, recipe, sources):
     would make the prefill cheaper while the acceptance and decode penalty, which comes from the
     activation precision reaching the logits the drafter proposes from, stayed where it is.
     """
-    if "num_experts" in model.config:
-        raise ValueError("this official recipe requires Qwen3.5 Dense mathematics")
-    _optional(model, recipe)
-    _nvfp4_draft(recipe, model, sources)
-    base = sources["base"]
-    quantized = sources["quantized"]
-    prefix = "model.language_model." if "text_config" in quantized.config else "model."
-    _assign(recipe, "text/token_embedding", Q8)
-    for name, parameter in model.parameters.items():
-        if not name.startswith("text/") or not parameter.projection:
-            continue
-        if name == "text/token_embedding":
-            continue
-        if name == "text/output_head":
-            _assign(recipe, name, Q8)
-            continue
-        if name.endswith(("/gdn/a_projection", "/gdn/b_projection")):
-            recipe.assign(name, source=model.source(name, base))
-            continue
-        if "/mlp/" in name:
-            recipe.assign(
-                name,
-                format="nvfp4",
-                method=import_encoded,
-                source=model.source(name, quantized, "nvfp4"),
-                activation_policy="AllowA4",
-            )
-            continue
-        block, role = name.split("/")[3], name.rsplit("/", 1)[1]
-        module = _SITE_MODULES.get((block, role))
-        if module is None:
-            raise ValueError(f"{name}: no NVFP4 site is registered for this projection")
-        # Uses the unscaled 1.0x divisor from the 2026-10-08 experiment so only permission changes vs that baseline.
-        divisor = _activation_divisor(quantized, f"{prefix}layers.{name.split('/')[2]}.", module)
-        recipe.assign(
-            name,
-            format="nvfp4",
-            method=nvfp4_maxabs,
-            activation_policy="AllowA8",
-        )
-        for input_name in parameter.inputs:
-            recipe.use(name, input_name, auxiliaries={"activation_input_divisor": divisor})
-    add_proposal(recipe, source=model.source("text/output_head", base))
+    _encode_nvidia(model, recipe, sources, divisor_scale=1.0, residual_policy="AllowA8")
 
 
 def qwen3_8_27b_nvfp4_unsloth_attn8(model, recipe, sources):
@@ -964,44 +757,7 @@ def qwen3_8_27b_nvfp4_unsloth_attn8(model, recipe, sources):
     The context cost is why this is not the default choice despite winning on quality: it still covers the
     model's 262,144 ceiling, but with little room.
     """
-    if "num_experts" in model.config:
-        raise ValueError("this official recipe requires Qwen3.5 Dense mathematics")
-    _optional(model, recipe)
-    _nvfp4_draft(recipe, model, sources)
-    quantized = sources["quantized"]
-    _assign(recipe, "text/token_embedding", Q8)
-    for name, parameter in model.parameters.items():
-        if not name.startswith("text/") or not parameter.projection:
-            continue
-        if name == "text/token_embedding":
-            continue
-        if name == "text/output_head":
-            _assign(recipe, name, Q8)
-            continue
-        if name.endswith(("/gdn/a_projection", "/gdn/b_projection")):
-            recipe.assign(name, source=model.source(name, quantized))
-            continue
-        layer = int(name.split("/")[2]) if name.startswith("text/layers/") else -1
-        if _is_bf16_exception(layer, name.split("/")[3], name.rsplit("/", 1)[1]):
-            _assign(recipe, name, "bf16")
-            continue
-        if "/mlp/" in name and layer < 56:
-            recipe.assign(
-                name,
-                format="nvfp4",
-                method=import_encoded,
-                source=model.source(name, quantized, "nvfp4"),
-                activation_policy="AllowA4",
-            )
-            continue
-        recipe.assign(
-            name,
-            format=FP8,
-            method=import_encoded,
-            source=model.source(name, quantized, FP8),
-            activation_policy="AllowA8",
-        )
-    add_proposal(recipe, source=model.source("text/output_head", sources["base"]))
+    _encode_unsloth(model, recipe, sources, bf16_exceptions=True, fp8_residual=True)
 
 
 def qwen3_8_27b_nvfp4_nvidia_attn8(model, recipe, sources):
@@ -1013,7 +769,7 @@ def qwen3_8_27b_nvfp4_nvidia_attn8(model, recipe, sources):
     and the one `d0xin`'s published artifact ships; the port's stock recipe already implements the same
     predicate (`"/mlp/" in name and layer < 56`).
 
-    Measured 2026-10-08 against the pre-0.5x `qwen3_8_27b_nvfp4nvidia` baseline, same source, one difference:
+    Measured 2026-10-08 against the pre-0.5x `nvidia` baseline, same source, one difference:
 
     * perplexity 4.648907 against 4.686759 (-0.81%), all 16 streams and all four domains better;
     * DFlash2 acceptance 0.1957 against 0.1106 (+77% relative) and decode +24.4%, from a flat round cost --
@@ -1029,57 +785,7 @@ def qwen3_8_27b_nvfp4_nvidia_attn8(model, recipe, sources):
     *lowers* acceptance relative to this build, which is why this variant exists rather than the full
     split.
     """
-    if "num_experts" in model.config:
-        raise ValueError("this official recipe requires Qwen3.5 Dense mathematics")
-    _optional(model, recipe)
-    _nvfp4_draft(recipe, model, sources)
-    base = sources["base"]
-    quantized = sources["quantized"]
-    prefix = "model.language_model." if "text_config" in quantized.config else "model."
-    _assign(recipe, "text/token_embedding", Q8)
-    for name, parameter in model.parameters.items():
-        if not name.startswith("text/") or not parameter.projection:
-            continue
-        if name == "text/token_embedding":
-            continue
-        if name == "text/output_head":
-            _assign(recipe, name, Q8)
-            continue
-        if name.endswith(("/gdn/a_projection", "/gdn/b_projection")):
-            recipe.assign(name, source=model.source(name, base))
-            continue
-        if "/mlp/" in name:
-            recipe.assign(
-                name,
-                format="nvfp4",
-                method=import_encoded,
-                source=model.source(name, quantized, "nvfp4"),
-                activation_policy="AllowA4",
-            )
-            continue
-        block, role = name.split("/")[3], name.rsplit("/", 1)[1]
-        if block == "attention":
-            recipe.assign(
-                name,
-                format=FP8,
-                method=import_encoded,
-                source=model.source(name, quantized, FP8),
-                activation_policy="AllowA8",
-            )
-            continue
-        module = _SITE_MODULES.get((block, role))
-        if module is None:
-            raise ValueError(f"{name}: no NVFP4 site is registered for this projection")
-        divisor = _activation_divisor(quantized, f"{prefix}layers.{name.split('/')[2]}.", module)
-        recipe.assign(
-            name,
-            format="nvfp4",
-            method=nvfp4_maxabs,
-            activation_policy="AllowA4",
-        )
-        for input_name in parameter.inputs:
-            recipe.use(name, input_name, auxiliaries={"activation_input_divisor": divisor})
-    add_proposal(recipe, source=model.source("text/output_head", base))
+    _encode_nvidia(model, recipe, sources, divisor_scale=1.0, fp8_attention=True)
 
 
 def qwen3_8_flash_next(model, recipe, sources):

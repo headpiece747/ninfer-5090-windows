@@ -205,7 +205,7 @@ without the counters moving. **Untested here**: it predicts that an explicit bou
 `prompt_cache_key` changes the OpenAI arm's outcome, which is a run this ADR has not done.
 
 **`EngineObserved` is in neither bucket.** The frontend's full-prompt automatic boundary
-(`frontend.cpp:541-543`) carries `EngineObserved`, and the admission test at
+(pre-rewrite `frontend.cpp` lines 541-543) carries `EngineObserved`, and the admission test at
 `resource_manager.h` (pre-rewrite lines 1885-1897) builds `declared` from `ExplicitBoundary`/`RequestedAutomatic` and
 `surplus` from `DefaultAutomatic`/`EngineStructural` — omitting it. So "automatic candidates ride on
 surplus" is true for `DefaultAutomatic` and `EngineStructural` and **false** for `EngineObserved`,

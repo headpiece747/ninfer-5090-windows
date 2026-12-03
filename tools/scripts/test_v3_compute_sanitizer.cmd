@@ -25,10 +25,8 @@ if exist "%VSWHERE%" (
   for /f "usebackq delims=" %%I in (`"%VSWHERE%" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VCVARS=%%I\VC\Auxiliary\Build\vcvars64.bat"
 )
 if not defined VCVARS set "VCVARS=C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat"
-if not exist "%VCVARS%" (
-    echo [ERROR] vcvars64.bat not found at %VCVARS%
-    exit /b 1
-)
+if not exist "%VCVARS%" echo [ERROR] vcvars64.bat not found at "%VCVARS%"
+if not exist "%VCVARS%" exit /b 1
 call "%VCVARS%" >nul 2>&1 || exit /b 1
 
 set "SANITIZER=%CUDA_PATH%\compute-sanitizer\compute-sanitizer.exe"
@@ -48,7 +46,7 @@ set "SUBSET=ninfer_elementwise_test ninfer_embedding_test ninfer_indexing_test n
 set "FAILED="
 for %%T in (%SUBSET%) do (
     echo === memcheck: %%T ===
-    "%SANITIZER%" --tool memcheck --launch-timeout 300 --log-file "out\compute_sanitizer_%%T.log" "build-test\tests\%%T.exe"
+    "%SANITIZER%" --tool memcheck --error-exitcode 1 --launch-timeout 300 --log-file "out\compute_sanitizer_%%T.log" "build-test\tests\%%T.exe"
     if !ERRORLEVEL! neq 0 set "FAILED=1"
 )
 

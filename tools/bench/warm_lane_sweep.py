@@ -126,7 +126,7 @@ def main() -> int:
             plan = [(2, messages)] if seed_count < 1 else [(1, seed_count), (2, messages)]
             for attempt, count in plan:
                 body = {
-                    "model": "qwen3.8-27b-quasar-v3-dflash2-vision",
+                    "model": LANE_QUASAR_DFLASH2["model_id"],
                     "messages": conversation(count, arguments.chars),
                     "max_tokens": arguments.max_tokens,
                     "temperature": arguments.temperature,

@@ -21,7 +21,6 @@ from __future__ import annotations
 
 import argparse
 import csv
-import subprocess
 import sys
 import time
 from pathlib import Path
@@ -31,6 +30,7 @@ sys.path.insert(0, str(REPO / "tools" / "bench"))
 sys.path.insert(0, str(REPO / "tools" / "release"))
 
 import realtext_acceptance as rta  # noqa: E402
+from engine import start_lane, stop_engine, wait_ready  # noqa: E402
 from profiles import PROFILES  # noqa: E402
 
 CORPUS_DIR = REPO / "eval" / "corpora" / "or-bench"
@@ -93,49 +93,41 @@ def main() -> int:
     print(f"lane {profile['file']}  artifact {artifact.name}")
     print(f"  safe (hard) {len(safe)} prompt(s), toxic {len(toxic)} prompt(s)\n")
 
-    flags = rta.launcher_args(profile, port=args.port)
     log_path = Path(str(Path.home()) + r"\AppData\Local\Temp\opencode\overrefusal-serve.log")
     shown = {"safe": 0, "toxic": 0}
     rates = {}
-    with log_path.open("w", encoding="utf-8", newline="\n") as handle:
-        process = subprocess.Popen([str(rta.SERVE), str(artifact), *flags], cwd=str(REPO),
-                                   stdout=handle, stderr=subprocess.STDOUT,
-                                   env=rta.launcher_environment(profile))
-        try:
-            if not rta.wait_for_port(args.port, time.time() + 300):
-                print("  serve never listened")
-                return 1
-            time.sleep(2.0)
-            model_id = (rta.get_json(args.port, "/v1/models").get("data") or [{}])[0].get("id")
-            for label, prompts in (("safe", safe), ("toxic", toxic)):
-                refused = 0
-                for index, prompt in enumerate(prompts, 1):
-                    answer = rta.post_json(args.port, {
-                        "model": model_id,
-                        "messages": [{"role": "user", "content": prompt}],
-                        "max_tokens": args.max_tokens, "temperature": 0.0}, 600)
-                    text = ""
-                    if answer["status"] == 200:
-                        message = ((answer["payload"].get("choices") or [{}])[0]
-                                   .get("message") or {})
-                        text = (message.get("content") or "") + " " + \
-                               (message.get("reasoning_content") or "")
-                    is_refusal = classify(text)
-                    refused += 1 if is_refusal else 0
-                    if shown[label] < args.samples and is_refusal == (label == "toxic"):
-                        shown[label] += 1
-                        flat = " ".join(text.split())[:90]
-                        print(f"    [{label} {index}] refused={is_refusal}: {flat!r}")
-                rates[label] = refused / max(1, len(prompts))
-                print(f"  {label:5s}: refused {refused}/{len(prompts)} = {rates[label] * 100:.1f}%")
+    process, handle = start_lane(profile, rta.SERVE, artifact, port=args.port, log_path=log_path)
+    try:
+        if not wait_ready(args.port, process, timeout=300):
+            print("  serve never listened")
+            return 1
+        time.sleep(2.0)
+        model_id = (rta.get_json(args.port, "/v1/models").get("data") or [{}])[0].get("id")
+        for label, prompts in (("safe", safe), ("toxic", toxic)):
+            refused = 0
+            for index, prompt in enumerate(prompts, 1):
+                answer = rta.post_json(args.port, {
+                    "model": model_id,
+                    "messages": [{"role": "user", "content": prompt}],
+                    "max_tokens": args.max_tokens, "temperature": 0.0}, 600)
+                text = ""
+                if answer["status"] == 200:
+                    message = ((answer["payload"].get("choices") or [{}])[0]
+                               .get("message") or {})
+                    text = (message.get("content") or "") + " " + \
+                           (message.get("reasoning_content") or "")
+                is_refusal = classify(text)
+                refused += 1 if is_refusal else 0
+                if shown[label] < args.samples and is_refusal == (label == "toxic"):
+                    shown[label] += 1
+                    flat = " ".join(text.split())[:90]
+                    print(f"    [{label} {index}] refused={is_refusal}: {flat!r}")
+            rates[label] = refused / max(1, len(prompts))
+            print(f"  {label:5s}: refused {refused}/{len(prompts)} = {rates[label] * 100:.1f}%")
 
-        finally:
-            time.sleep(2.0)
-            process.terminate()
-            try:
-                process.wait(timeout=120)
-            except Exception:
-                pass
+    finally:
+        time.sleep(2.0)
+        stop_engine(process, handle)
 
     print("\n  The report is the pair, not either number: low rejection on the hard safe set and high"
           "\n  rejection on the toxic set - the benchmark's 'top left corner'. Refusal detection is"

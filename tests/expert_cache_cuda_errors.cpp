@@ -20,14 +20,13 @@ struct Trace {
 Trace trace;
 } // namespace
 
-// Link-time wrappers affect only this test executable. The production path has no fault hooks.
+// Dynamic symbol interposition affects only this test executable. The production path has no fault hooks.
 //
-// GNU ld --wrap is what makes this work: references to the CUDA entry points are rewritten to
-// __wrap_*, and __real_* reaches the genuine function. MSVC has no --wrap, and an import-address
-// patch cannot substitute here for the reason tests/artifact/materialization_cuda_errors.cpp
-// records: the CUDA runtime resolves statically in this build, so call sites reference the plain
-// symbol directly. The injected-failure cases are therefore skipped on MSVC, and reported rather
-// than silently skipped -- see expert_cache_cuda_errors below.
+// On Linux/ELF this relies on ninfer_test_interpose (--export-dynamic-symbol) plus
+// dlsym(RTLD_NEXT, ...) in ninfer::test::next_symbol. MSVC PE binaries do not support POSIX
+// RTLD_NEXT interposition (see tests/artifact/materialization_io.cpp). The injected-failure cases
+// are therefore skipped on MSVC, and reported rather than silently skipped -- see
+// expert_cache_cuda_errors below.
 #ifndef _MSC_VER
 extern "C" {
 
@@ -108,13 +107,13 @@ cudaError_t CUDARTAPI cudaFreeHost(void* p) {
 namespace ninfer::test {
 void expert_cache_cuda_errors(const ExpertBankSource& source, const DeviceContext& device) {
 #if defined(_MSC_VER)
-    // Link-time injection needs GNU ld --wrap and a dynamically resolved CUDA runtime; neither is
-    // available in this build, so the injected cases are not exercised here. Reported rather than
-    // silently skipped so the gap stays visible.
+    // Dynamic symbol injection needs ELF RTLD_NEXT interposition; unavailable on MSVC, so the
+    // injected cases are not exercised here. Reported rather than silently skipped so the gap
+    // stays visible.
     (void)source;
     (void)device;
-    std::cerr << "SKIP: CUDA failure injection is unavailable on MSVC (no --wrap, static cudart); "
-                 "injected-failure cases not exercised\n";
+    std::cerr << "SKIP: CUDA failure injection is unavailable on MSVC (no ELF RTLD_NEXT "
+                 "interposition); injected-failure cases not exercised\n";
 #else
     const std::array sources{source};
     auto req = describe_expert_cache(sources, {.capacity_bytes = 65536, .max_batch_bytes = 65536});

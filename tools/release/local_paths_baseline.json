@@ -59,6 +59,7 @@
       "/Users/": "eval config default home-rooted path"
     },
     "launcher_env.bat": {
+      "C:\\AI\\": "shipped launcher default model-artifact fallback path (C:\\AI\\models)",
       "C:\\vllm-env\\": "shipped launcher tooling interpreter path (C:\\vllm-env)"
     },
     "model-cards/Qwen3.8-27B-nvfp4qat-NInfer/README.md": {
@@ -171,12 +172,6 @@
     },
     "tools/scripts/precommit_pytest.cmd": {
       "C:\\vllm-env\\": "documented tooling interpreter location (C:\\vllm-env)"
-    },
-    "docs/designs/unified-context-pool.md": {
-      "/home/": "upstream documentation referencing the Spark calibration host layout; recorded, not a path a reader uses."
-    },
-    "docs/performance/qwen3.8-27b.md": {
-      "/home/": "upstream documentation referencing the Spark calibration host layout; recorded, not a path a reader uses."
     },
     "docs/performance/qwen3.8-flash-next.md": {
       "/home/": "upstream documentation referencing the Spark calibration host layout; recorded, not a path a reader uses."

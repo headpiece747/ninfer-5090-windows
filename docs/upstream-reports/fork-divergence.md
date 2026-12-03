@@ -42,7 +42,7 @@ Only upstream-owned files can conflict or silently revert. Port-added files do n
   where `git merge` silently resolves modify/delete as deleted by us.
 * **`product`** — Shared mathematics, bindings, KV layout, sampling, or scheduling patches carried by
   this port. **Inspect our diff on any upstream contact.** High-risk areas in the live tree include:
-  - `include/ninfer/types.h` (default `8192` prefill chunk size and shared ABI types)
+  - `include/ninfer/types.h` (Windows `<array>` include compatibility and shared ABI types; `checkpoint_interval` defaults to `8192` and `prefill_chunk` to `0`)
   - `src/models/common/dflash/weights.cpp` and `src/models/qwen3_5/execution/{draft.cpp,parameters.cpp,parameters.h}` (format-agnostic `Weight` codebook binding and draft geometry)
   - `src/ops/sampling/candidate_path/{entry.cpp,execute.cpp,launch.cu,launch.h,plan.h}` (NVFP4 codebook `Weight` support and mixed-format guard)
   - `src/ops/kv_cache/context_materialize/*` (NVFP4 route, inverse-divisor view fields, format dispatch)

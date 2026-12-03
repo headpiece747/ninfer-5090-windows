@@ -34,7 +34,9 @@ if exist "%VSWHERE%" (
   for /f "usebackq delims=" %%I in (`"%VSWHERE%" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VCVARS=%%I\VC\Auxiliary\Build\vcvars64.bat"
 )
 if not defined VCVARS set "VCVARS=C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat"
-call "%VCVARS%" >nul 2>&1
+if not exist "%VCVARS%" echo [ERROR] vcvars64.bat not found at "%VCVARS%"
+if not exist "%VCVARS%" exit /b 1
+call "%VCVARS%" >nul 2>&1 || exit /b 1
 cd /d "%REPO%"
 
 echo === CONFIGURE (BUILD_TESTING=ON) ===

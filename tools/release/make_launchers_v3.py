@@ -85,7 +85,7 @@ if not exist "%MODEL%" (
     echo [ERROR] Artifact not found.
     echo         Expected models\\{art} beside this launcher,
     echo         or {models}\\{art}
-    echo         Run download_model.bat to fetch it.
+    echo         Run download_model.bat ^(or build_model.py^) to build it.
     pause
     exit /b 1
 )

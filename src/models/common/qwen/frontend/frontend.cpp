@@ -356,10 +356,7 @@ PreparedPrompt Frontend::prepare(PromptInput input, const PreparationControl& co
     std::vector<ChatRole> message_roles;
     message_roles.reserve(input.messages.size());
     for (const ChatMessage& message : input.messages) { message_roles.push_back(message.role); }
-    const auto contract_started = Clock::now();
     const auto tool_call_output = fi::build_tool_call_output_contract(options.tool_jsons);
-    const double contract_seconds =
-        std::chrono::duration<double>(Clock::now() - contract_started).count();
     const std::optional<std::uint32_t> leading_boundary =
         leading_instruction_boundary(message_roles);
     std::vector<PromptCacheMarker> rendered_markers = cache_hints.markers;
@@ -374,10 +371,7 @@ PreparedPrompt Frontend::prepare(PromptInput input, const PreparationControl& co
         });
     }
     const std::size_t message_count       = input.messages.size();
-    const auto convert_started            = Clock::now();
     std::vector<fi::ChatMessage> messages = convert_messages(std::move(input.messages));
-    const double convert_seconds =
-        std::chrono::duration<double>(Clock::now() - convert_started).count();
     const bool has_media =
         std::any_of(messages.begin(), messages.end(),
                     [](const fi::ChatMessage& message) { return message.has_media(); });
@@ -392,8 +386,6 @@ PreparedPrompt Frontend::prepare(PromptInput input, const PreparationControl& co
         std::any_of(messages.begin(), messages.end(), [](const auto& m) {
             return m.role == ChatRole::Tool || !m.tool_calls.empty();
         });
-    result.prepare.contract_seconds = contract_seconds;
-    result.prepare.convert_seconds  = convert_seconds;
     std::vector<std::optional<std::uint32_t>> message_boundaries;
     std::vector<std::optional<std::uint32_t>> cache_boundaries;
     if (has_media) {
@@ -433,11 +425,8 @@ PreparedPrompt Frontend::prepare(PromptInput input, const PreparationControl& co
         message_boundaries = std::move(processed.message_boundaries);
         cache_boundaries   = std::move(processed.cache_boundaries);
     } else {
-        const auto render_started       = Clock::now();
         const fi::RenderedChat rendered = impl_->chat_template.render(
             messages, render_options(options, rendered_markers), control);
-        result.prepare.render_seconds =
-            std::chrono::duration<double>(Clock::now() - render_started).count();
         result.output.enable_thinking      = rendered.enable_thinking;
         result.output.starts_in_reasoning  = rendered.starts_in_reasoning;
         result.output.continuation_content = rendered.continuation_content;
@@ -456,19 +445,13 @@ PreparedPrompt Frontend::prepare(PromptInput input, const PreparationControl& co
         result.identity.rewrite_checkpoint = encoded.rewrite_checkpoint;
         message_boundaries = std::move(encoded.message_boundaries);
         cache_boundaries   = std::move(encoded.cache_boundaries);
-        const auto positions_started = Clock::now();
         assign_text_positions(result);
-        result.prepare.positions_seconds =
-            std::chrono::duration<double>(Clock::now() - positions_started).count();
     }
     (void)checked_token_count(result.token_ids.size());
-    result.identity.reusable         = true;
-    const auto context_cache_started = Clock::now();
-    result.context_cache             = prepare_context_cache(
+    result.identity.reusable = true;
+    result.context_cache     = prepare_context_cache(
         std::move(cache_hints), message_count, message_boundaries, rendered_markers,
         cache_boundaries, result.vision_items, engine_tool_marker_index, leading_boundary);
-    result.prepare.context_cache_seconds =
-        std::chrono::duration<double>(Clock::now() - context_cache_started).count();
     result.prepare.seconds = std::chrono::duration<double>(Clock::now() - start).count();
     result.sampling =
         result.output.starts_in_reasoning ? impl_->sampling.thinking : impl_->sampling.non_thinking;

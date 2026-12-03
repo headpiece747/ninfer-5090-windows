@@ -1,5 +1,6 @@
 @echo off
 set "ROOT=%~dp0"
+set "NINFER_CUDA_SYNC=blocking"
 set "BIN=%ROOT%ninfer.exe"
 if not exist "%BIN%" set "BIN=%ROOT%build\apps\ninfer.exe"
 set "SERVE_BIN=%ROOT%ninfer-serve.exe"
@@ -9,7 +10,7 @@ REM source-tree workflow unchanged, and an externally set MODEL wins over both.
 if defined MODEL goto :model_resolved
 set "MODEL=%~dp0models\qwen3_8_27b_nvfp4qat.v3.ninfer"
 if exist "%MODEL%" goto :model_resolved
-set "MODEL=C:\ai\models\qwen3_8_27b_nvfp4qat.v3.ninfer"
+set "MODEL=C:\AI\models\qwen3_8_27b_nvfp4qat.v3.ninfer"
 :model_resolved
 REM The lane's template, resolved the same way and for the same reason. It has to be a variable rather
 REM than a literal path because QUASAR_ARGS is compared byte-for-byte between machines, and an absolute
@@ -49,7 +50,7 @@ if errorlevel 1 goto :try_uv_python
 for /f "delims=" %%p in ('py -3 -c "import sys;print(sys.executable)" 2^>nul') do set "PYTHON_EXE=%%p"
 goto :python_resolved
 :try_uv_python
-set "UV_PYTHON=%USERPROFILE%\AppData\Roaming\uv\python\cpython-3.11.15-windows-x86_64-none\python.exe"
+set "UV_PYTHON=%USERPROFILE%\AppData\Roaming\uv\python\cpython-3.11-windows-x86_64-none\python.exe"
 if exist "%UV_PYTHON%" set "PYTHON_EXE=%UV_PYTHON%"
 goto :python_resolved
 :use_vllm_python
@@ -83,7 +84,7 @@ goto :verify_model
 :verify_model
 if not exist "%MODEL%" (
     echo [ERROR] Model artifact not found at: %MODEL%
-    echo Please run download_model.bat first.
+    echo Please run download_model.bat ^(or build_model.py^) first.
     pause
     exit /b 1
 )

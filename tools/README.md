@@ -48,7 +48,7 @@ The rest run when their stage calls for them:
 | `check_cache_capacity.py` | during packaging |
 | `check_archive_contents.py` | on a built archive; verifies every entry against its `SHA256SUMS` |
 | `check_release_archive.py` | on a built archive; extracts it and runs a launcher from the extraction |
-| `check_host_kv.py` | from `check_profile_consistency.py` |
+| `check_host_kv.py` | host cache-capacity probe cross-checked against `profiles.py` by `check_profile_consistency.py` |
 | `check_request_logs.py` | when a request log needs checking against its documented fields |
 | `bump_test_baseline.py` | when a test is added and `suite_size` has to follow |
 | `make_launchers_v3.py`, `generate_launcher_env.py` | regenerate launchers; never hand-edit a launcher |

@@ -9,7 +9,7 @@ Scoring is objective and automatic: each task ships hidden assertions, the model
 executed against them, and the run is scored pass/fail. No LLM judge.
 
 The dial is `reasoning_effort`, the one per-request setting our engine exposes
-(none|minimal|low|medium|high|xhigh, per src/serve/openai_chat_request.cpp:840) and the one
+(none|minimal|low|medium|high|max|xhigh, per src/serve/openai_chat_request.cpp:780,845) and the one
 opencode can set per model via options.reasoningEffort.
 """
 from __future__ import annotations
@@ -32,15 +32,16 @@ RECORDS = Path(r"C:\AI\bench\opencode_settings.jsonl")
 # view rather than a second copy: the harness needs its own ports (a launcher may already hold
 # the shipped one) and short keys for --models, and nothing else differs.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from engine import kill_servers  # noqa: E402
-from profiles import PROFILES as SHIPPED, launcher_args, launcher_environment  # noqa: E402
+from engine import kill_servers, start_lane, stop_engine, wait_ready  # noqa: E402
+from profiles import PROFILES as SHIPPED  # noqa: E402
+from v3_profile_matrix import wait_free, wait_host_memory  # noqa: E402
 
 # The harness binds its own ports, because a launcher may already hold the shipped one. Derived
 # from the table's length rather than kept as a literal list: a hand-kept list zipped against
 # SHIPPED silently drops every profile past its end.
 _HARNESS_PORT_BASE = 8101
 PROFILES = {
-    profile["file"].replace("start_", "").replace("_vision.bat", "").replace("_", "-"):
+    re.sub(r"(?:_vision)?\.bat$", "", profile["file"].removeprefix("start_")).replace("_", "-"):
         dict(profile, port=_HARNESS_PORT_BASE + index)
     for index, profile in enumerate(SHIPPED)
 }
@@ -283,30 +284,34 @@ assert first_index([1, 3], 2) == -1
 ]
 
 
-def start(profile: dict, thinking_budget: int = 4096) -> tuple[subprocess.Popen, Path]:
+def start(profile: dict, thinking_budget: int = 4096) -> tuple[subprocess.Popen | None, object, Path]:
     kill_servers()
-    time.sleep(3)
+    wait_free()
+    wait_host_memory()
     port = profile["port"]
     log = Path(r"C:\AI\bench") / f"settings_{port}.txt"
     jsonl = Path(r"C:\AI\bench") / f"settings_{port}.jsonl"
-    jsonl.unlink(missing_ok=True)
-    args = [EXE, str(Path(MODELS) / profile["art"])] + launcher_args(
-        profile, port=port, model_id="settings-probe") + [
-        "--request-log-jsonl", str(jsonl),
-        "--thinking-budget", str(thinking_budget)]
-    handle = log.open("w", encoding="utf-8", errors="replace")
-    proc = subprocess.Popen(args, cwd=CWD, stdin=subprocess.DEVNULL, stdout=handle,
-                            stderr=subprocess.STDOUT, env=launcher_environment(profile))
-    for _ in range(120):
-        if proc.poll() is not None:
-            break
-        try:
-            with urllib.request.urlopen(f"http://127.0.0.1:{port}/v1/models", timeout=5) as r:
-                r.read()
-            return proc, jsonl
-        except Exception:  # noqa: BLE001
-            time.sleep(2)
-    return proc, jsonl
+    log.parent.mkdir(parents=True, exist_ok=True)
+    for attempt in range(5):
+        jsonl.unlink(missing_ok=True)
+        proc, handle = start_lane(
+            profile,
+            Path(EXE),
+            Path(MODELS) / profile["art"],
+            port=port,
+            log_path=log,
+            extra_flags=["--request-log-jsonl", str(jsonl), "--thinking-budget", str(thinking_budget)],
+        )
+        if wait_ready(port, proc, timeout=240):
+            return proc, handle, jsonl
+        text = log.read_text(encoding="utf-8", errors="replace") if log.exists() else ""
+        stop_engine(proc, handle)
+        if "cudaMallocHost: out of memory" not in text or attempt == 4:
+            return None, None, jsonl
+        time.sleep(5 * (attempt + 1))
+        wait_free()
+        wait_host_memory()
+    return None, None, jsonl
 
 
 def extract_code(text: str) -> str:
@@ -398,30 +403,32 @@ def main() -> int:
     for name in args.models:
         profile = PROFILES[name]
         print(f"\n=== {name} ({profile['spec']} d{profile['draft']}, {profile['ctx']:,} ctx)")
-        proc, jsonl = start(profile, args.thinking_budget)
-        if proc.poll() is not None:
+        proc, handle, _jsonl = start(profile, args.thinking_budget)
+        if proc is None:
             print("   FAILED to start")
             continue
-        for effort in args.efforts:
-            for task in wanted:
-                try:
-                    text, elapsed, extra = ask(profile["port"], task["prompt"], effort,
-                                               args.output_tokens, seed=args.seed)
-                    ok, detail = score(task, extract_code(text))
-                except Exception as error:  # noqa: BLE001
-                    ok, detail, elapsed, extra = False, f"{type(error).__name__}", 0.0, {}
-                record = dict(model=name, effort=effort, task=task["name"], pass_=ok,
-                              detail=detail, seconds=round(elapsed, 1),
-                              output_tokens=args.output_tokens, thinking_budget=args.thinking_budget,
-                              seed=args.seed, **extra)
-                results.append(record)
-                mark = "PASS" if ok else "FAIL"
-                print(f"   {effort:<6} {task['name']:<18} {mark}  {elapsed:5.1f}s  "
-                      f"reason={extra.get('reasoning_chars', 0):>5}  {detail[:44]}")
-                with RECORDS.open("a", encoding="utf-8") as f:
-                    f.write(json.dumps(record) + "\n")
-        proc.kill()
-        kill_servers()
+        try:
+            for effort in args.efforts:
+                for task in wanted:
+                    try:
+                        text, elapsed, extra = ask(profile["port"], task["prompt"], effort,
+                                                   args.output_tokens, seed=args.seed)
+                        ok, detail = score(task, extract_code(text))
+                    except Exception as error:  # noqa: BLE001
+                        ok, detail, elapsed, extra = False, f"{type(error).__name__}", 0.0, {}
+                    record = dict(model=name, effort=effort, task=task["name"], pass_=ok,
+                                  detail=detail, seconds=round(elapsed, 1),
+                                  output_tokens=args.output_tokens, thinking_budget=args.thinking_budget,
+                                  seed=args.seed, **extra)
+                    results.append(record)
+                    mark = "PASS" if ok else "FAIL"
+                    print(f"   {effort:<6} {task['name']:<18} {mark}  {elapsed:5.1f}s  "
+                          f"reason={extra.get('reasoning_chars', 0):>5}  {detail[:44]}")
+                    RECORDS.parent.mkdir(parents=True, exist_ok=True)
+                    with RECORDS.open("a", encoding="utf-8") as f:
+                        f.write(json.dumps(record) + "\n")
+        finally:
+            stop_engine(proc, handle)
 
     print("\n=== summary (pass count / mean seconds by effort) ===")
     for model in args.models:

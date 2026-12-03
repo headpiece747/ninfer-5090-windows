@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "note": "Declarative perturbation coverage. For each mutation, tools/release/check_test_mutation.py runs the named test twice through ctest: once clean, which must pass, and once with the variable set, which must fail. The clean run is the control -- without it a test that is permanently red satisfies every mutation assertion, and the gate would pass on a suite that cannot pass at all. A mutation whose id is declared but whose bits are not implemented in the kernel also fails the gate, because the mutated run stays green; that is the intended loud failure, not a silent pass. Mutation ids are bit flags: see the seam in src/ops/kernel/topk_logprobs.cuh and tools/release/check_test_mutation.py.",
+  "note": "Declarative perturbation coverage. For each mutation, tools/release/check_test_mutation.py runs the named test twice through ctest: once clean, which must pass, and once with the variable set, which must fail. The clean run is the control -- without it a test that is permanently red satisfies every mutation assertion, and the gate would pass on a suite that cannot pass at all. A mutation whose id is declared but whose bits are not implemented in the kernel also fails the gate, because the mutated run stays green; that is the intended loud failure, not a silent pass. Mutation ids are bit flags: see the seam in src/ops/reduction/topk_logprobs_kernel.cuh and tools/release/check_test_mutation.py.",
   "ops": {
     "topk_logprobs": {
       "env": "NINFER_OP_MUTATION",

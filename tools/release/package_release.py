@@ -280,6 +280,7 @@ def main() -> int:
     check_result = subprocess.run(
         [sys.executable, str(Path(__file__).resolve().parent / "check_archive_contents.py"), str(archive)],
         cwd=REPO, check=False)
+    shutil.rmtree(stage, ignore_errors=True)
     if check_result.returncode != 0:
         print("  RELEASE REFUSED: newly created archive failed check_archive_contents.py!")
         archive.unlink(missing_ok=True)

@@ -4,8 +4,8 @@
 The first attempt generated the server's argument list into launcher_env.bat, and running
 test_prompt.bat showed the mistake: that helper invokes ninfer.exe, the offline CLI, which
 rejects --host, --port, --model-id, --max-concurrency, the state slots, the host KV pool, the
-cache bounds and the timeouts. The original hand-written value was closer to right than the
-generated one; what it actually lacked was --lm-head-draft and --prefill-chunk.
+cache bounds and the timeouts. The original hand-written value was closer to right than the generated one; what it actually
+lacked was --proposal-head and --prefill-chunk.
 
 profiles.cli_args now holds that subset, so the two interfaces stay separate.
 """

@@ -80,6 +80,8 @@ def listening_pid(port: int) -> int | None:
         fields = line.split()
         if len(fields) < 4 or not fields[1].endswith(f":{port}"):
             continue
+        if "LISTEN" not in " ".join(fields[2:-1]).upper():
+            continue
         candidate = fields[-1]
         head = candidate.split("/", 1)[0]
         if head.isdigit():

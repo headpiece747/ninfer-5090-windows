@@ -41,17 +41,6 @@
       "shared_reuse_key_mismatch": "the tool's own watched list; the counters it names were retired with the subsystem, and the gate keeps them visible rather than silently correct",
       "shared_stable_prefix": "the tool's own watched list; the counters it names were retired with the subsystem, and the gate keeps them visible rather than silently correct"
     },
-    "tools/bench/run_ninfer_bench_matrix.py": {
-      "context_decode_k": "the tool's own matrix cell and series labels",
-      "ctx_p128_g8_k3_graph": "the tool's own matrix cell and series labels",
-      "mtp_sweep_k": "the tool's own matrix cell and series labels",
-      "ninfer_bench_matrix_run": "the tool's own matrix cell and series labels",
-      "prefill_lengths_k": "the tool's own matrix cell and series labels",
-      "prefill_p128_k0": "the tool's own matrix cell and series labels",
-      "prefill_p8192_chunk": "the tool's own matrix cell and series labels",
-      "tg8_k3_graph": "the tool's own matrix cell and series labels",
-      "tg_lengths_k": "the tool's own matrix cell and series labels"
-    },
     "tools/bench/probe_prefill_floor.py": {
       "device_wait_exposed_seconds": "reads historic request log key superseded by observability unification"
     },

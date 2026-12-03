@@ -151,12 +151,7 @@ void report(const char* label, const ninfer::RuntimeStats& stats) {
               << " state_h2d=" << stats.context_transfers.state[1].images
               << " main_h2d=" << kv_page_groups(stats, 0, 1)
               << " backend_h2d=" << kv_page_groups(stats, 1, 1)
-              << " degraded=" << stats.capture_pending_requests
-              << " evicted=" << stats.active_captures_aborted
-              << " captures[offered=" << stats.active_captures_completed
-              << " no_vacancy=" << stats.active_captures_aborted
-              << " plan_refused=" << stats.active_captures_aborted
-              << " infeasible=" << stats.active_captures_completed
+              << " captures[pending=" << stats.capture_pending_requests
               << " completed=" << stats.active_captures_completed
               << " aborted=" << stats.active_captures_aborted << "]\n";
 }

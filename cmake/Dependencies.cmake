@@ -65,8 +65,8 @@ if(NINFER_BUILD_PRODUCT_SUPPORT)
   # Media acquisition uses CURLOPT_PROTOCOLS_STR and CURLOPT_REDIR_PROTOCOLS_STR,
   # introduced in libcurl 7.85 (not merely the version of the maintainer environment).
   # Use CMake's FindCURL module, which works on both Linux and Windows and creates
-  # the CURL::libcurl imported target. CURL is optional: when absent, remote HTTP media
-  # is unsupported at runtime (the existing NINFER_HAVE_LIBCURL guard handles this).
+  # the CURL::libcurl imported target. CURL is optional: on Windows native builds without
+  # CURL::libcurl, media acquisition falls back to WinHTTP (see src/product/media_acquire).
   find_package(CURL 7.85)
   add_library(ninfer::httplib INTERFACE IMPORTED GLOBAL)
   target_include_directories(ninfer::httplib INTERFACE

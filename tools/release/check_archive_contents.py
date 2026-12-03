@@ -118,13 +118,9 @@ def main() -> int:
                 digest = hashlib.sha256(zf.read(entry)).hexdigest()
                 if digest != expected:
                     failures.append(f"hash mismatch: {name}")
-            unlisted = sorted(name for name in set(by_name) - set(listed) - {"SHA256SUMS"}
-                              if "/" not in name)
+            unlisted = sorted(name for name in set(by_name) - set(listed) - {"SHA256SUMS"})
             for name in unlisted:
                 failures.append(f"not covered by SHA256SUMS: {name}")
-            nested = sorted(name for name in set(by_name) - set(listed) if "/" in name)
-            for name in nested:
-                print(f"   note: nested file not covered by SHA256SUMS: {name}")
 
     if failures:
         print("   FAIL")
