@@ -222,11 +222,23 @@
       "input_embedding_scale": "a Hugging Face config key of the source checkpoint",
       "sample_from_anchor": "a Hugging Face config key of the source checkpoint"
     },
+    "tools/convert/inkling2.py": {
+      "attention_q_input_p": "internal activation-calibration scale prefix constructed per pass (`attention_q_input_p{k}`), not a C++ tree symbol",
+      "attention_k_input_p": "internal activation-calibration scale prefix constructed per pass (`attention_k_input_p{k}`), not a C++ tree symbol",
+      "attention_v_input_p": "internal activation-calibration scale prefix constructed per pass (`attention_v_input_p{k}`), not a C++ tree symbol",
+      "attention_output_p": "internal activation-calibration scale prefix constructed per pass (`attention_output_p{k}`), not a C++ tree symbol",
+      "loop_message_queries": "artifact source provenance label for stacked Inkling2 loop message_queries weights",
+      "mlp_in_p": "internal activation-calibration scale prefix constructed per pass (`mlp_in_p{k}`), not a C++ tree symbol",
+      "mlp_act_p": "internal activation-calibration scale prefix constructed per pass (`mlp_act_p{k}`), not a C++ tree symbol"
+    },
     "tools/convert/official_recipes.py": {
       "in_proj_a": "a source-checkpoint module name",
       "in_proj_b": "a source-checkpoint module name",
       "qwen3_8_27b_nvfp4nvidia": "a source-checkpoint module name",
       "all_query_heads_then_all_gate_heads": "a provenance or metadata string the converter writes into the recipe and the artifact (a recipe revision name, a stored-scale algorithm id, an expert divisor key); the name's authority is the artifact convention, not a C++ symbol",
+      "deinterleaved_gate_then_up": "a provenance or metadata string the converter writes into the recipe and the artifact; the name's authority is the artifact convention, not a C++ symbol",
+      "offline_fp64_unembed_hidden_out": "a provenance or metadata string the converter writes into the recipe and the artifact; the name's authority is the artifact convention, not a C++ symbol",
+      "truncated_64_aligned_zero_padded": "a provenance or metadata string the converter writes into the recipe and the artifact; the name's authority is the artifact convention, not a C++ symbol",
       "expert_activation_divisors": "a provenance or metadata string the converter writes into the recipe and the artifact (a recipe revision name, a stored-scale algorithm id, an expert divisor key); the name's authority is the artifact convention, not a C++ symbol",
       "expert_activation_multipliers": "a provenance or metadata string the converter writes into native glm5next recipes and artifacts (auxiliary tensor name)",
       "g16_fp64_exhaustive_e4m3fn_v1": "a provenance or metadata string the converter writes into the recipe and the artifact (a recipe revision name, a stored-scale algorithm id, an expert divisor key); the name's authority is the artifact convention, not a C++ symbol",

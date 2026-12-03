@@ -24,7 +24,10 @@ include("${CMAKE_CURRENT_LIST_DIR}/linear/tests.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/quant/tests.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/dynamic_grouped_conv/tests.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/gated_residual/tests.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/loop_message/tests.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/mhc/tests.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/block_attn_res/tests.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/short_conv/tests.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/linear_attention/tests.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/kv_cache/tests.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/softmax_attention/tests.cmake")
@@ -36,14 +39,9 @@ ninfer_add_op_test(ninfer_dflash2_nvfp4_routes_test
   SOURCES ops/test_dflash2_nvfp4_routes.cpp
   LIBRARIES ninfer_ops)
 
-# The port's speculative-round coverage. Upstream deleted the file in the 2026-10-17 merge,
-# taking the sparse-accept isolation test with it; restore it so the coverage is not lost
-# silently. Restored from f89e05fc.
-#
+# Speculative round sparse/greedy acceptance migrated upstream in afeab9fc9 to include/ninfer/ops/sampling.h
+# (covered by tests/ops/sampling/vocabulary*.cpp, verification_width.cpp, sequence/verify.cpp, and indexing/gather_remap.cpp).
 # Context-KV materialize coverage lives in kv_cache/context_kv_materialize.cpp (via kv_cache/tests.cmake).
-ninfer_add_op_test(ninfer_speculative_round_test
-  SOURCES "${CMAKE_CURRENT_LIST_DIR}/test_speculative_round.cpp"
-  LIBRARIES ninfer_ops ninfer_core)
 
 # The port's topk_logprobs coverage and perturbation seam. Restored after being
 # dropped during upstream's suite reorganisation into ops subdirectories.

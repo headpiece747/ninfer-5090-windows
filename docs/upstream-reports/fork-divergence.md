@@ -12,8 +12,8 @@ git merge-base --is-ancestor upstream/dev dev
 python tools\release\check_port_delta.py
 ```
 
-**Last integrated upstream commit:** `40dec5ff3` (`9b55a3fac`, `2026-11-25`, `chore(merge):
-integrate upstream/dev (57 commits) into the port`). Do not hand-maintain file-count tables here;
+**Last integrated upstream commit:** `22c225b60` (`2026-12-02`, 56 commits from `40dec5ff3` into the
+port). Do not hand-maintain file-count tables here;
 `tools/release/port_delta_baseline.json` and `check_port_delta.py` are the live record of
 upstream-owned divergence (`--schema-only` validates its structure in CI and pre-commit).
 

@@ -180,6 +180,12 @@
     },
     "docs/performance/qwen3.8-flash-next.md": {
       "/home/": "upstream documentation referencing the Spark calibration host layout; recorded, not a path a reader uses."
+    },
+    "docs/performance/inkling2-mini.md": {
+      "/home/": "upstream documentation referencing the Linux calibration host layout; recorded, not a path a reader uses."
+    },
+    "docs/designs/inkling2-model-integration-rtx5090.md": {
+      "/home/": "upstream design note referencing the author's Linux model directory; recorded, not a path a reader uses."
     }
   }
 }

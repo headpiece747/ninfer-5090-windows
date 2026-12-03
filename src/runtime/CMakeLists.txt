@@ -34,6 +34,9 @@ target_link_libraries(ninfer_engine
 if(WIN32)
   target_link_libraries(ninfer_engine PUBLIC winmm)
 endif()
+if(MSVC)
+  target_compile_options(ninfer_engine PRIVATE /bigobj)
+endif()
 add_library(ninfer::engine ALIAS ninfer_engine)
 
 if(NINFER_ENABLE_DISTRIBUTED)

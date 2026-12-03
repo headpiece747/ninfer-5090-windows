@@ -178,13 +178,13 @@ def main() -> int:
             #
             # The non-thinking set is also the slower one to speculate under, which is a second and
             # independent reason to prefer xhigh but is not a correctness matter. The drafter reads
-            # only temperature and seed out of the sampling config (candidate_selector_path.cu) while
+            # only temperature and seed out of the sampling config (candidate_path/launch.cu) while
             # the verify path applies the penalty overlay, so the drafter's q is not derived from the
             # penalised p. Measured on QUASAR dflash2: 4.18 tokens per round at penalty 0 against 2.45
             # at 1.5. It does not change what is sampled -- the accept test is min(1, p/q) with a
             # normalize(max(0, p - q)) correction, which is the speculative-sampling identity and holds
-            # for any normalised q, and p is renormalised after the top_p and min_p cuts by
-            # sampling_normalize_support. An earlier revision of this comment called the asymmetry a
+            # for any normalised q, and p is renormalised after the top_p and min_p cuts in
+            # kernels/distribution.cuh. An earlier revision of this comment called the asymmetry a
             # defect; it is an acceptance-efficiency difference and this gate does not rest on it.
             check(f"{profile['model_id']} defaults to the model's reasoning effort",
                   effort == "xhigh", f"reasoningEffort={effort!r}")

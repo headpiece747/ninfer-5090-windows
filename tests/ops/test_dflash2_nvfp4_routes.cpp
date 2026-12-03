@@ -379,8 +379,13 @@ int verify_context_kv(std::int32_t width, std::int32_t batch, std::uint32_t seed
     const Tensor offsets_tensor(offsets_device.span(), DType::I64, {batch});
     for (int layer = 0; layer < kLayers; ++layer) {
         views[layer].cache = {records.field(2U * layer, offsets_tensor),
-                              records.field(2U * layer + 1U, offsets_tensor), 2048U,
-                              static_cast<std::uint32_t>(kCachePadded), 8, 128};
+                              records.field(2U * layer + 1U, offsets_tensor),
+                              {},
+                              {},
+                              2048U,
+                              static_cast<std::uint32_t>(kCachePadded),
+                              8,
+                              128};
     }
     const std::size_t capacity = ops::context_kv_materialize_workspace_capacity_bytes(
         kContextProfile, batch, width, width);
@@ -670,8 +675,13 @@ int verify_context_kv_ragged(const std::vector<std::int32_t>& widths, std::uint3
     const Tensor offsets_tensor(offsets_device.span(), DType::I64, {batch});
     for (int layer = 0; layer < kLayers; ++layer) {
         views[layer].cache = {records.field(2U * layer, offsets_tensor),
-                              records.field(2U * layer + 1U, offsets_tensor), 2048U,
-                              static_cast<std::uint32_t>(kCachePadded), 8, 128};
+                              records.field(2U * layer + 1U, offsets_tensor),
+                              {},
+                              {},
+                              2048U,
+                              static_cast<std::uint32_t>(kCachePadded),
+                              8,
+                              128};
     }
     const std::size_t capacity = ops::context_kv_materialize_workspace_capacity_bytes(
         kContextProfile, total_tokens, total_tokens, batch, batch);
@@ -802,8 +812,13 @@ int verify_context_kv_invalid_nvfp4() {
     const Tensor offsets_tensor(offsets_device.span(), DType::I64, {1});
     for (int layer = 0; layer < kLayers; ++layer) {
         views[layer].cache = {records.field(2U * layer, offsets_tensor),
-                              records.field(2U * layer + 1U, offsets_tensor), 2048U,
-                              static_cast<std::uint32_t>(kCachePadded), 8, 128};
+                              records.field(2U * layer + 1U, offsets_tensor),
+                              {},
+                              {},
+                              2048U,
+                              static_cast<std::uint32_t>(kCachePadded),
+                              8,
+                              128};
     }
     DeviceBuffer context_device   = to_device_bf16(std::vector<float>(kHidden, 0.0F));
     DeviceBuffer positions_device = to_device_i32(slot_indices);

@@ -36,7 +36,7 @@ Greedy 路线按 target argmax 接受。Grammar、penalty 和词表截断在各�
 `W = 1` 普通 Decode 的 target 全支持集 top-1 概率 `p_top1` 为旁路后的下一轮提供唤醒信号，
 低熵转变可直接进入估计，省去周期性强制探测。TP 词表分片通过 AllGather 汇合各 shard 的
 FP32 最大分数与相对该最大值的 log-sum-exp，得到全词表域的 `p_top1` 和 MTP draft head 的
-top-1 置信度，精度遵循[词表 Op](../../include/ninfer/ops/vocabulary.h)合同。MTP 实际 proposal 为
+top-1 置信度，精度遵循[采样 Op](../../include/ninfer/ops/sampling.h)合同。MTP 实际 proposal 为
 argmax 的 one-hot 分布，DFlash2 的 `q(d)` 由候选路径条件分布给出。
 
 Qwen3.5 MoE 的 Adaptive `SplitProposal` 路径（如 CPU expert offload）可在同轮 target forward
@@ -133,6 +133,10 @@ draft context 与各自 frontier 同时一致。
 组合代码见 [Qwen3.5 draft](../../src/models/qwen3_5/execution/draft.cpp)与
 [GLM5Next DFlash2](../../src/models/glm5next/execution/dflash.cpp)，
 数学接口在相应 attention、动态卷积和候选选择 Ops 中。
+
+## DSpark
+
+Inkling2 使用 3 层 DSpark 草稿模型（2 层 cyclic SWA + 1 层 full paged KV，`block_size=8` 对应 `1..7` drafts）与递推 Markov RNN head（`rnn_hidden`）。主干从 `target_layer_ids` 截取的多层隐藏态经 `weighted_sum_rmsnorm` 融合为草稿上下文 K/V；proposal 阶段对 anchor + mask block 执行非因果注意力，再由 Markov RNN 结合持久化状态 `dspark_f_rnn` 生成稀疏/条件候选分布。主干 verify 通过短卷积快照记录与全长/cyclic KV 验证候选，提交阶段按最终接受前缀折叠短卷积历史并同步推进 DSpark 上下文与 `dspark_f_rnn`。自适应模式下窄 target 图覆盖 `{2, 4, K+1}` 宽度，受同一 95% 容量门控约束。实现见 [Inkling2 DSpark](../../src/models/inkling2/execution/dspark.cpp)与[Inkling2 架构](inkling2-model.md#dspark-与-markov-rnn-head)。
 
 ## Graph 与生命周期
 

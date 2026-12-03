@@ -5,13 +5,22 @@
 #include <stdexcept>
 
 namespace ninfer::models::speculative {
+namespace {
+
+std::uint32_t block_graph_columns(SpeculativeBackend backend, std::uint32_t width,
+                                  std::uint32_t max_drafts) {
+    return backend == SpeculativeBackend::DSpark ? width - 1 : max_drafts;
+}
+
+} // namespace
 
 DecodeGraphRoutes::DecodeGraphRoutes(const BatchExecutionPlan& batches, SpeculativeBackend backend,
                                      std::uint32_t k, std::span<const std::uint32_t> target_widths)
     : backend_(backend) {
     if (k == UINT32_MAX) throw std::invalid_argument("invalid graph draft window");
     if (!target_widths.empty() &&
-        ((backend != SpeculativeBackend::DFlash && backend != SpeculativeBackend::DFlash2) ||
+        ((backend != SpeculativeBackend::DFlash && backend != SpeculativeBackend::DFlash2 &&
+          backend != SpeculativeBackend::DSpark) ||
          target_widths.front() < 2 || target_widths.back() != k + 1 ||
          !std::ranges::is_sorted(target_widths) ||
          std::ranges::adjacent_find(target_widths) != target_widths.end()))
@@ -25,7 +34,10 @@ DecodeGraphRoutes::DecodeGraphRoutes(const BatchExecutionPlan& batches, Speculat
                 routes.push_back({shape, k + 1, depth, 0, id++});
         } else if (k && backend != SpeculativeBackend::None) {
             if (target_widths.empty()) routes.push_back({shape, k + 1, 0, k, id++});
-            for (const auto width : target_widths) routes.push_back({shape, width, 0, k, id++});
+            for (const auto width : target_widths) {
+                const auto columns = block_graph_columns(backend, width, k);
+                routes.push_back({shape, width, 0, columns, id++});
+            }
         }
     }
 }
@@ -83,8 +95,10 @@ void RoundRoute::validate(SpeculativeBackend backend, std::uint32_t k) const {
         if (!mtp_steps || mtp_steps >= width || head_columns ||
             (graph_entry ? width != k + 1 : mtp_steps + 1 != width))
             throw std::invalid_argument("invalid MTP proposal route");
-    } else if ((backend != SpeculativeBackend::DFlash && backend != SpeculativeBackend::DFlash2) ||
-               mtp_steps || head_columns != (graph_entry ? k : width - 1)) {
+    } else if ((backend != SpeculativeBackend::DFlash && backend != SpeculativeBackend::DFlash2 &&
+                backend != SpeculativeBackend::DSpark) ||
+               mtp_steps ||
+               head_columns != (graph_entry ? block_graph_columns(backend, width, k) : width - 1)) {
         throw std::invalid_argument("invalid block proposal route");
     }
 }

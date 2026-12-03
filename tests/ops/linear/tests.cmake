@@ -49,13 +49,13 @@ ninfer_linear_format_tests(add bf16 q4 q5 q8 fp8 nvfp4)
 ninfer_linear_suite(swiglu
   test.cpp runner.cpp cases_bf16.cpp cases_q4.cpp cases_q8.cpp cases_nvfp4.cpp cases_fp8.cpp cases_bank.cpp
   cases_native.cpp)
-ninfer_linear_format_tests(swiglu q4 q8 fp8 nvfp4)
+ninfer_linear_format_tests(swiglu bf16 q4 q8 fp8 nvfp4)
 if(NINFER_TARGET STREQUAL "dgx_spark")
-  ninfer_linear_format_tests(swiglu bf16 mxfp8 fp8_block_fp32 nvfp4_mul)
+  ninfer_linear_format_tests(swiglu mxfp8 fp8_block_fp32 nvfp4_mul)
 endif()
 
 ninfer_linear_suite(pair test.cpp)
-ninfer_linear_format_tests(pair q8)
+ninfer_linear_format_tests(pair bf16 q8)
 
 ninfer_linear_suite(topk test.cpp keys.cpp)
 ninfer_linear_format_tests(topk q4 q8 fp8)
@@ -64,6 +64,7 @@ if(NINFER_TARGET STREQUAL "dgx_spark")
 endif()
 
 ninfer_linear_suite(bias test.cpp cases_native.cpp)
+ninfer_linear_format_tests(bias bf16)
 if(NINFER_TARGET STREQUAL "dgx_spark")
-  ninfer_linear_format_tests(bias bf16 mxfp8 nvfp4_mul)
+  ninfer_linear_format_tests(bias mxfp8 nvfp4_mul)
 endif()

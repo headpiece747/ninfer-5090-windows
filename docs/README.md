@@ -56,9 +56,14 @@ formats, layouts, aliases and source transforms, with a section per line in Sect
 
 [Open issues](issue-checklist.md) keeps pending problems and MLA performance work.
 Qwen4-27B's [architecture and quantization](designs/qwen4-27b-rtx5090.md) preserves the
-standalone pre-study geometry assumptions and representation choices.
+standalone pre-study geometry assumptions and representation choices. Inkling-2-Mini's
+[extended op spec](designs/inkling2-extended-ops-rtx5090.md),
+[new op spec](designs/inkling2-new-ops-rtx5090.md), and
+[integration plan](designs/inkling2-model-integration-rtx5090.md) retain the RTX 5090 design records;
+implemented architecture behavior lives in [Inkling2](maintainer/inkling2-model.md).
 
-| [Speculative execution](maintainer/speculative-decoding.md) | adaptive verification length and startup calibration, MTP alignment, ReplaySSM, DFlash/DFlash2 distributions and accepted prefix |
+| [Inkling2](maintainer/inkling2-model.md) | Looped Block-AttnRes, short conv relative attention, NVFP4_MUL/MXFP8 MoE, DSpark, PE-Lang Vision, and Graph |
+| [Speculative execution](maintainer/speculative-decoding.md) | adaptive verification length and startup calibration, MTP alignment, ReplaySSM, DFlash/DFlash2, and DSpark distributions and accepted prefix |
 | [Expert cache](maintainer/expert-weight-cache.md) | fixed and streaming cache, CPU/GPU split, upload and consumption lifetime |
 | [Observability](maintainer/observability.md) | time and resource accounting, measurement windows, rank statistics and log boundaries |
 | [Op development](maintainer/op-development.md) | semantics, implementation organization, numerical validation and tuning method |
@@ -82,6 +87,6 @@ contracts; they are what a later reader needs in order to check a claim instead 
 | [`features/`](features/) | design notes for runtime work this port carries, including the weight-only NVFP4 DFlash2 runtime and the MSVC test-portability change |
 | [`upstream-reports/`](upstream-reports/) | what this port reported or considered reporting upstream, and the fork-divergence record |
 
-Qwen3.8-Flash-Next is the Qwen4Exp instance; Qwen3.8-27B uses the Qwen3.5 architecture.
+Qwen3.8-Flash-Next is the Qwen4Exp instance; Qwen3.8-27B uses the Qwen3.5 architecture; Inkling-2-Mini uses Inkling2.
 The model references own mathematical and stored-representation facts, and the execution reference
 owns integrated support and its limits. Concrete Op contracts live in `include/ninfer/ops/`.

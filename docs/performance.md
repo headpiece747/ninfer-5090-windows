@@ -20,8 +20,9 @@ Flash Next's current execution scope is documented [here](maintainer/qwen4_exp-m
 ## What this port does not publish
 
 Upstream publishes per-checkpoint result pages and model cards for the RTX 5090 artifacts it ships:
-Qwen3.6-27B, Qwen3.6-35B-A3B, and the Qwen3.8-27B `groupwise-int` and `nvfp4` images. This port
-ships none of those checkpoints, measures none of them, and keeps no copy of their pages or cards.
+Inkling-2-Mini, Qwen3.6-27B, Qwen3.6-35B-A3B, and the Qwen3.8-27B `groupwise-int` and `nvfp4` images. This port
+ships none of those checkpoints, measures none of them, and keeps no copy of their model cards (the
+[Inkling-2-Mini page](performance/inkling2-mini.md) retains upstream's RTX 5090 record).
 [Upstream's README](https://github.com/Neroued/ninfer#readme) is their authority.
 
 GLM has no published performance page here. Current port capabilities are listed in the

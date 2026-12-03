@@ -271,19 +271,19 @@ that earlier builds shipped.
 
 | Launcher | Artifact | Spec | Vision | Context | Decode | Draft accept |
 | --- | --- | --- | --- | --- | --- | --- |
-| `start_quasar_v3_dflash2_vision.bat` | QUASAR QAT | DFlash2 (7) | yes | 262,144 | **376 tok/s** | 59.9% |
-| `start_quasar_v3_mtp4_vision.bat` | QUASAR QAT | MTP (4) | yes | 262,144 | **223 tok/s** | 56.1% |
+| `start_quasar_v3_dflash2_vision.bat` | QUASAR QAT | DFlash2 (7) | yes | 262,144 | **375 tok/s** | 59.9% |
+| `start_quasar_v3_mtp4_vision.bat` | QUASAR QAT | MTP (4) | yes | 262,144 | **211 tok/s** | 64.2% |
 | `start_ninfer_v3_dflash2_vision.bat` | NVFP4-full no-ex | DFlash2 (9) | yes | 262,144 | **280 tok/s** | 32.8% |
-| `start_ninfer_v3_mtp4_vision.bat` | NVFP4-full | MTP (4) | yes | 262,144 | 209 tok/s | 52.9% |
+| `start_ninfer_v3_mtp4_vision.bat` | NVFP4-full | MTP (4) | yes | 262,144 | 207 tok/s | 52.9% |
 | `start_swift_v3_dflash2_vision.bat` | Swift 1.5 | DFlash2 (7) | yes | 262,144 | **389 tok/s** | 63.5% |
-| `start_swift_v3_mtp4_vision.bat` | Swift 1.5 | MTP (5) | yes | 262,144 | 233 tok/s | 67.4% |
-| `start_nvidia_v3_dflash2_vision.bat` | NVIDIA | DFlash2 (9) | yes | 262,144 | **354 tok/s** | 45.5% |
-| `start_nvidia_v3_mtp4_vision.bat` | NVIDIA | MTP (4) | yes | 262,144 | 207 tok/s | 63.1% |
+| `start_swift_v3_mtp4_vision.bat` | Swift 1.5 | MTP (5) | yes | 262,144 | 246 tok/s | 60.7% |
+| `start_nvidia_v3_dflash2_vision.bat` | NVIDIA | DFlash2 (9) | yes | 262,144 | **351 tok/s** | 45.5% |
+| `start_nvidia_v3_mtp4_vision.bat` | NVIDIA | MTP (4) | yes | 262,144 | 201 tok/s | 47.4% |
 
 Every number was measured on an RTX 5090 with the exact arguments the launcher passes; every context
 ceiling is the highest value the engine accepts for that configuration -- the next step up is refused,
 not degraded. Decode is the column with the caveat (historical KV selection measured on 2026-10-13;
-current table folded on 2026-12-02 against engine `a1ead19af170` after post-review C++/CUDA fixes):
+current table folded on 2026-12-02 against engine `a086bf966af2` after post-review C++/CUDA fixes):
 `start_swift_v3_dflash2_vision.bat` read 261.6, 290.8, 293.8, 295.5 and 319.3 tok/s in five runs on this
 machine - 22% from lowest to highest - and `start_ninfer_v3_mtp4_vision.bat` read 186.6 to 212.8. Decode
 moves with the card's thermal and power state, which is machine-specific, so no temperature is a target and
@@ -296,7 +296,7 @@ figure. Compare lanes to each other and expect your own absolute figures to diff
 across sessions, so it is the column to trust in a comparison. Each row carries the identity of what
 measured it, that cell's own spread and the run level it was taken at in
 `tools/release/lane_figures.json`, which also carries the card state where the run recorded one and which
-the pre-commit hook checks; the table above reflects engine `a1ead19af170` (2026-12-02 8-lane fold), superseding the
+the pre-commit hook checks; the table above reflects engine `a086bf966af2` (2026-12-02 8-lane fold), superseding the
 2026-09-30 table, the 2026-10-07 re-measurement (10.3-48.7% lower on seven lanes), the 2026-10-09
 pass, and the 2026-10-13 KV-dtype pass (`lane_figures.json` records each row).
 **Three lanes ship `--kv-dtype k8v4`** - `start_quasar_v3_dflash2_vision.bat`,
@@ -400,7 +400,7 @@ so a near-tie can flip. Speculation measured roughly 2.3-4.1x faster across the 
 
 - Every shipped profile reaches the full 262,144 context with Vision on the current five-image
   product (`295,432-403,701` KV token capacity verified with `--memory-headroom 1536MiB` across all
-  eight launchers on engine `a1ead19af170`). Earlier builds had capped the retired NVFP4 image
+  eight launchers on engine `a086bf966af2`). Earlier builds had capped the retired NVFP4 image
   because it carried 19.7 GiB of device weights.
 - **Upstream tracks an intermittent CUDA illegal-access failure under sustained MTP use**
   ([Neroued/ninfer#208](https://github.com/Neroued/ninfer/issues/208), open). It was reported against

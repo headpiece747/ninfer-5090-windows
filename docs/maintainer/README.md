@@ -1,6 +1,6 @@
 # Maintainer documents: English index
 
-Twelve maintainer documents in this directory are written in **Chinese by upstream**. This page
+Thirteen maintainer documents in this directory are written in **Chinese by upstream**. This page
 summarises what each one decides, in English, and links to the original for the detail. **The
 Chinese originals are the source of truth and are not modified.**
 
@@ -22,7 +22,7 @@ which is what these documents are for.
 - **Not current for `docs/maintainer/` as a whole.** Five further documents in this directory are in
   English and maintained by this port: `artifact-conventions.md`, `build-system.md`,
   `fp8-ungated-bands.md`, `project-map.md` and `qwen3.8-27b-artifact.md`.
-  Only the twelve listed here are Chinese.
+  Only the thirteen listed here are Chinese.
 - **Not a claim about upstream's intent.** Where a document is ambiguous, the summary says what the
   text says and links out.
 
@@ -87,22 +87,27 @@ and Graph.
 Sections: trunk; KDA and ReplaySSM; Kpool Sparse MLA; representation selection; parallelism and
 placement; MTP and Graph; Vision and frontend.
 
-### 9. [speculative-decoding.md](speculative-decoding.md) — MTP, ReplaySSM and DFlash
+### 9. [inkling2-model.md](inkling2-model.md) — Inkling2
 
-Sections: acceptance and commitment; MTP's stable frontier; ReplaySSM; DFlash and DFlash2; Graph and
-lifecycle. Replaces the former standalone DFlash reference.
+Sections: looped Block-AttnRes and sliding-window/relative attention; NVFP4_MUL and MXFP8 MoE;
+Markov RNN head and DSpark speculation; PE-Lang Vision; CUDA Graphs and execution boundaries.
 
-### 10. [expert-weight-cache.md](expert-weight-cache.md) — streaming experts and mixed execution
+### 10. [speculative-decoding.md](speculative-decoding.md) — MTP, ReplaySSM, DFlash, and DSpark
+
+Sections: acceptance and commitment; MTP's stable frontier; ReplaySSM; DFlash, DFlash2, and
+DSpark; Graph and lifecycle. Replaces the former standalone DFlash reference.
+
+### 11. [expert-weight-cache.md](expert-weight-cache.md) — streaming experts and mixed execution
 
 Sections: weights and computation boundary; fixed region and streaming window; upload, borrow and
 reuse; CPU/GPU handoff; budget and observation.
 
-### 11. [observability.md](observability.md) — timing, resources and logs
+### 12. [observability.md](observability.md) — timing, resources and logs
 
 Sections: ownership; time boundaries; resource boundaries; measurement windows; log presentation.
 Replaces the former standalone logging reference.
 
-### 12. [op-development.md](op-development.md) — Op contracts, validation and tuning
+### 13. [op-development.md](op-development.md) — Op contracts, validation and tuning
 
 Sections: semantic boundaries; code organization; headers and resources; numerical validation;
 tuning and measurement. Its §6.4 (perturbation coverage) is the one English section, maintained by
@@ -120,6 +125,6 @@ Not documentation, and deliberately not translated:
 
 ## Provenance
 
-The twelve Chinese documents are upstream's, except op-development.md's English §6.4, which this
-port adds. For the other eleven, on 2026-10-29 `git diff upstream/dev -- docs/maintainer/<path>` was
-empty.
+The thirteen Chinese documents are upstream's, except op-development.md's English §6.4, which this
+port adds. For the other twelve, on 2026-10-29 `git diff upstream/dev -- docs/maintainer/<path>` was
+empty (and `inkling2-model.md` was added verbatim from upstream on 2026-12-02).

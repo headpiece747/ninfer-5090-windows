@@ -234,7 +234,7 @@ DECODE_TOKENS = 400
 #
 # presence_penalty is 0.0 here because it is the card's coding value, and it also happens to be the
 # cheaper one to speculate under. The drafter proposes from the selector's own scores and reads only
-# temperature and seed out of the sampling config (candidate_selector_path.cu, draw_rank), while the
+# temperature and seed out of the sampling config (candidate_path/launch.cu, draw_rank), while the
 # verify path applies the request's penalty overlay to the target. The two distributions therefore
 # differ, and a q that predicts p poorly costs acceptance: measured on QUASAR dflash2, 4.18 tokens per
 # round at penalty 0 against 2.45 at 1.5, and sglang measured the same effect on DFlash
@@ -242,9 +242,9 @@ DECODE_TOKENS = 400
 #
 # That is an efficiency difference and not a correctness one, and the distinction matters enough to
 # state precisely. The accept test is min(1, p/q) and the correction is normalize(max(0, p - q))
-# (speculative_round.cuh: speculative_sparse_warp_accept), which is the standard speculative-sampling
+# (decision.cu: accept_vocabulary_candidates_sparse), which is the standard speculative-sampling
 # identity and holds for ANY normalised q, not only one derived from p the same way. p is normalised
-# over its truncated support by sampling_normalize_support, which renormalises after the top_p and
+# over its truncated support in kernels/distribution.cuh, which renormalises after the top_p and
 # min_p cuts, and q is normalised over the 16 candidates by draw_rank. Tokens outside the candidate set
 # have q = 0, so they are never proposed, and the residual term assigns them their full p. So the
 # emitted token is distributed exactly as p -- the penalised, truncated target -- however mismatched q

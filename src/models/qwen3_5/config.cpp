@@ -224,6 +224,7 @@ Config parse_config(const artifact::Reader& reader, const LoadOptions& options) 
             (options.vision || options.speculative != SpeculativeBackend::None)) {
             throw ArtifactError("CausalScoring loads the Text backbone only");
         }
+        if (options.dspark()) { throw ArtifactError("Qwen3.5 has no DSpark component"); }
         if (options.speculative != SpeculativeBackend::None &&
             options.speculative_component().empty()) {
             throw ArtifactError("unknown speculative backend");
