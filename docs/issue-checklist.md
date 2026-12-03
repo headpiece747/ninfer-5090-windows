@@ -3,48 +3,6 @@
 这里保留仍需处理或取得当前证据的问题，不作为稳定架构说明，也不表示 GitHub 状态已更新。
 完成记录与旧实现补丁由 Git/Issue 历史保存。原报告没有当前复现的条目继续明确标为待核实。
 
-## 本轮处理清单
-
-按以下顺序逐项讨论、实施；完成后勾选。
-
-- [x] **1. QSA 成员模板调用语法** — [#428](https://github.com/Neroued/ninfer/issues/428)
-
-  已补齐 `indexer/select.cuh` 的依赖成员模板调用消歧义关键字 `template`；其余三处
-  `jobs.build` 的对象类型不依赖模板参数，无需修改。RTX 5090 dev 完整构建通过（CUDA 13.4）；
-  当前环境未安装 CUDA 13.2，未在该版本复测。
-  （2026-10-31 复核：本机仅安装 CUDA 13.3，四个构建目录均配置为 v13.3；13.4 的记录无法在当前的树和机器上复核。）
-
-- [x] **2. 流式请求准入超时的 HTTP 状态** — [#420](https://github.com/Neroued/ninfer/issues/420)、[#137](https://github.com/Neroued/ninfer/issues/137)
-
-  Engine 提供不消费输出的准入等待，三个 HTTP 入口在准入成功后才提交 SSE。
-  真实服务验证：Chat、Responses 排队超时返回 HTTP 503；Anthropic 沿用 HTTP 504 / `timeout_error`。
-  正常流式与非流式请求、排队取消和等待后准入均通过；Engine 检查覆盖事件顺序、错误保留、立即完成及 handle 清理。
-
-- [x] **3. 请求终结与统计发布顺序** — [#422](https://github.com/Neroued/ninfer/issues/422)
-
-  Engine 统一先解除逻辑成员、发布统计，再公开终态；整体失败统一清理后分发原始错误。
-  完整构建及 RTX 5090 真实模型检查通过，覆盖完成、取消、排队/原生错误、执行失败和暂停/Replay 取消。
-
-- [x] **4. Thinking 统计与 budget 解耦** — [#373](https://github.com/Neroued/ninfer/issues/373)
-
-  语义计数独立于 budget 和输出呈现；模型生成与控制注入分别计数。
-  Qwen、GLM 的自然关闭、raw、隐式工具边界、preview 丢弃及预算控制测试通过。
-
-- [x] **5. HTTP listener 端口复用** — [#341](https://github.com/Neroued/ninfer/issues/341)、[PR #340](https://github.com/Neroued/ninfer/pull/340)
-
-  Linux listener 使用 `SO_REUSEADDR`，不启用 `SO_REUSEPORT`。实际连接测试覆盖双向切换、
-  NInfer 自身重绑和活动端口独占，原有连接存活检测测试通过。
-
-- [x] **6. 上下文超限错误信息** — [#401](https://github.com/Neroued/ninfer/issues/401)
-
-  Qwen、GLM 与 Engine 共用错误格式，区分完整 token 计数与提前拒绝时的下界，保留分词早停。
-  文本、原始 token、媒体及协议测试通过；HTTP 400 与 `context_length_exceeded` 保持一致。
-
-- [x] **7. Workspace 布局分配异常安全** — [PR #297](https://github.com/Neroued/ninfer/pull/297)
-
-  对齐与大小检查成功后才提交 cursor/peak；现有内存测试覆盖字节、Tensor 分配溢出后的
-  继续分配及 scope 回退，检查通过。
-
 ## 待核实的正确性与资源行为
 
 | 来源 | 剩余工作 |

@@ -16,6 +16,10 @@ python tools\release\check_port_delta.py
 port). Do not hand-maintain file-count tables here;
 `tools/release/port_delta_baseline.json` and `check_port_delta.py` are the live record of
 upstream-owned divergence (`--schema-only` validates its structure in CI and pre-commit).
+The governing scope policy is defined in [AGENTS.md](../../AGENTS.md#port-scope): keep upstream's
+model architectures and server aligned with `upstream/dev` aside from native Windows/MSVC/WDDM
+portability and recorded `product` entries, while shipping and measuring only this port's curated
+Qwen3.8-27B surface (`tools/release/profiles.py`).
 
 **Documentation language.** Upstream keeps several maintainer and support docs in Chinese. This port
 keeps its English `docs/maintainer/build-system.md` and support READMEs (`bench/`, `tests/`,
@@ -115,7 +119,7 @@ tools\scripts\verify_merge.cmd
 ```
 
 This configures/builds `build/` (`ninfer-serve.exe`), runs `tools\scripts\test_v3.cmd` once (saving
-its log so `check_test_baseline.py --from-log` checks all 214 tests without running CTest twice),
+its log so `check_test_baseline.py --from-log` checks the entire baseline suite without running CTest twice),
 runs the host ASan subset (`tools\scripts\test_v3_asan.cmd`) and device compute-sanitizer subset
 (`tools\scripts\test_v3_compute_sanitizer.cmd`), and runs `check_lane_figures.py --serve
 build\apps\ninfer-serve.exe` (failing on exit code >= 2, and printing Stage 4 `[NEXT]` steps if
@@ -133,6 +137,7 @@ After the last C++/CUDA or profile edit of the merge wave (never mid-wave):
    python tools\release\make_launchers_v3.py
    python tools\release\check_lane_figures.py --serve build\apps\ninfer-serve.exe
    python tools\release\check_profile_consistency.py
+   python tools\release\project_map.py   # whenever .codegraph/codegraph.db changes
    ```
 2. If Stage 4 or late fixes touched any upstream-owned path, refresh the baseline while keeping
    `pre-merge-<short-sha>` active until this step finishes:

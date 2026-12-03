@@ -68,8 +68,8 @@ cannot separate a real regression from the measurement's own spread.
 | `qwen3_8_27b_nvfp4qat.v3.ninfer` (QUASAR, rebuilt from source) | fp8 | **4.99097** | full corpus, 2026-09-24 |
 | `qwen3_8_27b_nvfp4qat.v3.ninfer` (QUASAR QAT) | fp8 | **5.88829** | custom corpus, 177,400 tokens |
 | `qwen3_8_27b_nvfp4full.v3.ninfer` (NVFP4-full) | fp8 | **5.92007** | custom corpus, same text |
-| `qwen3_8_27b_nvfp4swift.v3.ninfer` (Swift, re-encoded) | fp8 | **4.68429** | `--quick`, 2026-09-24; the same recipe importing the checkpoint's FP8 scored **4.84938** |
-| `qwen3_8_27b_nvfp4swift.v3.ninfer` (Swift, re-encoded) | fp8 | **4.92432** | full corpus, 6.03k tok/s |
+| `qwen3_8_27b_nvfp4swift.v3.ninfer` (Swift, re-encoded, superseded) | fp8 | **4.68429** | `--quick`, 2026-09-24; the same recipe importing the checkpoint's FP8 scored **4.84938** |
+| `qwen3_8_27b_nvfp4swift.v3.ninfer` (Swift, re-encoded, superseded) | fp8 | **4.92432** | full corpus, 6.03k tok/s |
 | Swift, FP8 imported (superseded) | fp8 | **4.93874** | full corpus, 4.72k tok/s; the build the re-encode replaced |
 | Swift, re-encoded with NVFP4-full's bf16 exceptions | fp8 | **4.7701** | `--quick`; 27 projections kept bf16 |
 | Swift, re-encoded with NVFP4-full's bf16 exceptions | fp8 | **4.93254** | full corpus |
@@ -170,7 +170,7 @@ lets one domain's ordering decide the headline. Any claim of the form "lane X is
 should name the domain, because on this evidence the answer changes with it.
 
 That is also why the missing instrument is per-domain **KL against the BF16 reference** rather than
-more overall perplexity: `qwen3_8_27b_nvfp4.v3.ninfer` at bf16 KV reads 4.89838, and a per-domain KL
+more overall perplexity: the official stock `qwen3_8_27b_nvfp4.v3.ninfer` at bf16 KV reads 4.89838, and a per-domain KL
 to it would say which domain each artifact's quantization actually damaged, which perplexity's
 ordering cannot.
 

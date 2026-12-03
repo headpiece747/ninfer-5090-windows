@@ -69,9 +69,11 @@ The built-in recipes are ordinary Python functions in
 | `qwen3_6_35b_a3b` | Q4 experts, Q5/Q6 expert down, Q8 shared/projection weights | None |
 | `qwen3_6_27b_nvfp4` | Imported NVFP4, selected BF16 projections, Q8 vocabulary weights | `quantized` |
 | `qwen3_8_27b_nvfp4` | Imported NVFP4/FP8, FP8 embedding generated from BF16 | `quantized` |
-| `qwen3_8_27b_nvfp4_qat` | Imported NVFP4 for every text linear; Q8 embedding and head | `bf16` |
-| `qwen3_8_27b_nvfp4_unsloth` | Imported NVFP4 MLP 0-55; attention, GDN, MLP 56-63 and both W8 endpoints encoded locally from the BF16 base, with the nine Qwen3.6 exception parents kept BF16 | `quantized` |
-| `qwen3_8_27b_nvfp4_swift` | Imported ModelOpt NVFP4 MLP; attention, GDN and both W8 endpoints re-encoded from the BF16 source | `swift_bf16` |
+| `qwen3_8_27b_nvfp4_qat` | Imported NVFP4 for text linears (`gdn/{a,b}_projection` BF16 from `bf16`); Q8 endpoints, mixed Q4/Q5/Q6/Q8 Vision, Q8 MTP, NVFP4 `dflash2` projections | `bf16`, `dflash2` |
+| `qwen3_8_27b_nvfp4_unsloth` | Imported NVFP4 MLP 0-55; attention, GDN, MLP 56-63 NVFP4 calibrated from BF16 with 9 BF16 exception parents; Q8 endpoints, mixed Q4/Q5/Q6/Q8 Vision, Q8 MTP, NVFP4 `dflash2` projections | `quantized`, `dflash2` |
+| `qwen3_8_27b_nvfp4_unsloth_noex` | Same as `qwen3_8_27b_nvfp4_unsloth` with the 27 BF16 exception projections also encoded to NVFP4 (DFlash2 lane image) | `quantized`, `dflash2` |
+| `qwen3_8_27b_nvfp4_swift15_nvdraft` | Imported Swift 1.5 ModelOpt NVFP4 MLP; attention, GDN and Q8 endpoints re-encoded from `swift_bf16`; mixed Q4/Q5/Q6/Q8 Vision, Q8 MTP, NVFP4 `dflash2` projections | `swift_bf16`, `dflash2` |
+| `qwen3_8_27b_nvfp4_nvidia` | Imported NVIDIA ModelOpt NVFP4 MLP 0-63; attention and GDN re-encoded from BF16 base at 0.5x ModelOpt divisor (`gdn/{a,b}_projection` BF16 from `base`); Q8 endpoints, mixed Q4/Q5/Q6/Q8 Vision, Q8 MTP, NVFP4 `dflash2` projections | `quantized`, `dflash2` |
 | `qwen3_8_flash_next` | Q8 main projections, NVIDIA NVFP4 expert banks, NVIDIA block-FP8 MTP experts, paged NF4 PLE, BF16 auxiliary projections/Vision | `nvidia` |
 | `glm5next` | NVIDIA NVFP4 Main experts/dense MLP, Q8 KDA and MLA output/shared projections, block-FP8 MTP experts; BF16 Main head, embedding and Vision | None; NVIDIA checkpoint is the primary source |
 | `glm5next_fp4_local` | Native multiplier NVFP4/CSF, MXFP8 and block-FP8 with FP32 scales; retained floating-point parameters | None; NVIDIA FP4 Local checkpoint is the primary source |

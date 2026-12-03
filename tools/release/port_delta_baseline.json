@@ -31,7 +31,7 @@
       "status": "M",
       "disposition": "windows",
       "review": "windows",
-      "reason": "Upstream restructured this file -- it dropped 'Objective and scope', condensed Product/architecture, Change policy and Verification, and added '## References' and '## Local environment' -- and the port's Windows material slots under the upstream headings: 'Before proposing anything', 'Reporting and completion', the reference navigation table, local MSVC 14.51 / CUDA 13.3 environment notes, the tooling and skills tables, the 60 rules earned by failures, and the two document-correction rules (keeping upstream's Conventional Commit guidance when the user requests a commit)."
+      "reason": "Upstream restructured this file -- it dropped 'Objective and scope', condensed Product/architecture, Change policy and Verification, and added '## References' and '## Local environment' -- and the port's Windows material slots under the upstream headings: 'Before proposing anything', 'Reporting and completion', the reference navigation table, Port scope policy (keep upstream models/server aligned aside from Windows/WDDM portability and recorded product entries; ship/measure only Qwen3.8-27B profiles), local MSVC 14.51 / CUDA 13.3 environment notes, the tooling and skills tables, the 60 rules earned by failures, and the two document-correction rules (keeping upstream's Conventional Commit guidance when the user requests a commit)."
     },
     "CMakeLists.txt": {
       "status": "M",
@@ -226,12 +226,6 @@
       "review": "product",
       "reason": "Link repointed from the per-checkpoint page docs/performance/qwen3.8-27b.md -- which this port deleted in 1b53a301 because it ships none of that checkpoint -- to docs/performance/lanes.md, the page that owns the shipped lanes' figures."
     },
-    "docs/issue-checklist.md": {
-      "status": "M",
-      "disposition": "product",
-      "review": "product",
-      "reason": "Documentation correction: item 1 claimed a build passed under CUDA 13.4. A dated note records that only 13.3 is installed, that all four build trees target it, and that the 13.4 record cannot be checked on this tree or machine. Check against the installed toolkit and build/CMakeCache.txt."
-    },
     "docs/maintainer/build-system.md": {
       "status": "M",
       "disposition": "windows",
@@ -296,7 +290,7 @@
       "status": "M",
       "disposition": "windows",
       "review": "windows",
-      "reason": "Documents C:\\vllm-env\\Scripts\\python.exe substitution on Windows and the port's Qwen3.8-27B NVFP4 QAT / Unsloth / Swift conversion recipes and calibration inputs."
+      "reason": "Documents C:\\vllm-env\\Scripts\\python.exe substitution on Windows and the port's five shipped Qwen3.8-27B NVFP4 conversion recipes (QAT, Unsloth, Unsloth no-exceptions, Swift 1.5 NVFP4 draft, NVIDIA 0.5x ModelOpt) and calibration inputs."
     },
     "eval/README.md": {
       "status": "M",

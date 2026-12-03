@@ -140,7 +140,7 @@ Three build notes specific to Windows:
 Eight launchers ship for the RTX 5090 over the five artifact images above: three lines carry both
 routes, and the unsloth line splits its two lanes across the full and no-exception images. Every number
 below was measured on this machine
-with the exact argument set the launcher uses, in a warmed sequential fingerprint pass (`tools/bench/lane_fingerprint.py`, engine `a086bf966af2`, median +1.2% vs the previous table) -- absolute decode varies by
+with the exact argument set the launcher uses, in a warmed sequential fingerprint pass (`tools/bench/lane_fingerprint.py`, engine `68ccd9201a13`, median +1.2% vs the previous table) -- absolute decode varies by
 up to ~9% between sessions on a card whose clocks are not pinned (and per-flag comparisons live in `profiles.py`), so compare lanes to each other
 and expect your own absolute figures to differ. All four lines are vision-only here because Vision
 measured free on every one at 262,144; the with/without comparison is recorded in
@@ -151,13 +151,13 @@ ships, and every profile reaches the full native context. **Three lanes ship `--
 | Launcher | Artifact | Spec | Vision | Context | Decode | Acceptance |
 | --- | --- | --- | --- | --- | --- | --- |
 | `start_quasar_v3_dflash2_vision.bat` | QUASAR | DFlash2 (7) | yes | 262,144 | **375 tok/s** | 59.9% |
-| `start_quasar_v3_mtp4_vision.bat` | QUASAR | MTP (4) | yes | 262,144 | 211 tok/s | 64.2% |
-| `start_ninfer_v3_dflash2_vision.bat` | NVFP4-full no-ex | DFlash2 (9) | yes | 262,144 | **280 tok/s** | 32.8% |
-| `start_ninfer_v3_mtp4_vision.bat` | NVFP4-full | MTP (4) | yes | 262,144 | 207 tok/s | 52.9% |
+| `start_quasar_v3_mtp4_vision.bat` | QUASAR | MTP (4) | yes | 262,144 | 225 tok/s | 56.1% |
+| `start_ninfer_v3_dflash2_vision.bat` | NVFP4-full no-ex | DFlash2 (9) | yes | 262,144 | **279 tok/s** | 32.8% |
+| `start_ninfer_v3_mtp4_vision.bat` | NVFP4-full | MTP (4) | yes | 262,144 | 195 tok/s | 60.8% |
 | `start_swift_v3_dflash2_vision.bat` | Swift15 | DFlash2 (7) | yes | 262,144 | **389 tok/s** | 63.5% |
 | `start_swift_v3_mtp4_vision.bat` | Swift15 | MTP (5) | yes | 262,144 | 246 tok/s | 60.7% |
-| `start_nvidia_v3_dflash2_vision.bat` | NVFP4-nvidia | DFlash2 (9) | yes | 262,144 | **351 tok/s** | 45.5% |
-| `start_nvidia_v3_mtp4_vision.bat` | NVFP4-nvidia | MTP (4) | yes | 262,144 | 201 tok/s | 47.4% |
+| `start_nvidia_v3_dflash2_vision.bat` | NVFP4-nvidia | DFlash2 (9) | yes | 262,144 | **353 tok/s** | 45.5% |
+| `start_nvidia_v3_mtp4_vision.bat` | NVFP4-nvidia | MTP (4) | yes | 262,144 | 199 tok/s | 47.4% |
 
 Context ceilings are measured, not assumed. The engine defaults to 512 MiB of automatic planning headroom (`kDefaultMemoryHeadroomBytes`), while all eight shipped Windows launchers pass `--memory-headroom 1536MiB` so automatic KV allocation leaves enough free device memory beyond post-startup speculative calibration to avoid Windows WDDM Shared System Memory eviction; the engine refuses a profile whose minimum runtime reservation plus headroom does not fit after weights. That ceiling is a property of the artifact's weight size:
 QUASAR's MTP lane carries 16.3 GiB of device weights and NVFP4-full's 17.1 GiB, both of which leave
@@ -167,7 +167,7 @@ was replaced.
 The optimized proposal head (`--proposal-head optimized`, formerly `--lm-head-draft`) is enabled
 for all eight shipped profiles (`profiles.py`); earlier per-profile measurements are recorded in
 [ADR-0005](docs/adr/0005-per-profile-flags-are-measured.md). Turn `--proposal-head` to
-`compatible` if debugging head numerical sensitivity or headroom pressure.
+`full` if debugging head numerical sensitivity or headroom pressure.
 
 MTP depth is chosen per artifact from measurement rather than convention: depth 4 is fastest on
 QUASAR and both NVFP4 lines, depth 5 on Swift 1.5. Acceptance rate does not predict throughput, because tokens committed
@@ -182,9 +182,9 @@ rate.
   token against the target argmax for its verify column, and the maintainer notes state that
   speculation "does not impose token or logits equality between different quantization, prefill
   or kernel paths" — the batched verify kernel is not the single-token decode path, so a
-  near-tie can flip and the continuation diverges. Speculation measured roughly 2.3-4.4x faster
-  (181.7-371.0 tok/s across current lanes vs the historical 2026-10-08 non-speculative control of
-  80.1-84.8 tok/s); the lane table above carries each launcher's own measured decode figure.
+  near-tie can flip and the continuation diverges. Speculation moves decode several-fold over
+  plain decoding (measured against the 2026-10-08 non-speculative control of 80.1–84.8 tok/s);
+  the lane table above carries each launcher's own current decode figure.
 - **Vision is free on every shipped artifact.** The with/without comparison at 262,144 is recorded
   in [ADR-0004](docs/adr/0004-vision-only-and-third-party-artifact.md), so every profile here carries Vision. The retired NVFP4 image did cost 16,384-27,008 tokens of context, which is
   part of why it was replaced. The Vision runtime still has its own input envelope of 32,768
@@ -208,7 +208,10 @@ cache has its own accounting and no equivalent re-derivation has been published.
 
 The quota costs nothing measurable in the profile it was measured on (QUASAR DFlash2 with Vision at 262,144). `--context-capacity auto` sizes each pool from the VRAM left after weights, so every profile's capacity is its own measured ceiling, not a shared number.
 The failure mode is silent, so it is worth setting even when a single repeated prompt
-appears to cache perfectly — a lone resident prefix masks it.
+appears to cache perfectly — a lone resident prefix masks it. On 48 GB RAM Windows hosts, keep a
+system-managed (or >=16 GiB) pagefile enabled: WDDM backs the ~29 GiB device allocations in virtual
+commit alongside the 8 GiB pinned host cache (~41 GiB total process commit), so a small fixed pagefile
+can trigger `cudaMallocHost: out of memory` during host-context pinning.
 
 ## Client compatibility and known API limitations
 

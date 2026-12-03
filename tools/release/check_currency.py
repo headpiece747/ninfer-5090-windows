@@ -25,6 +25,7 @@ import argparse
 import json
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -33,7 +34,7 @@ REPO = Path(__file__).resolve().parents[2]
 # what was true when it was written, and rewriting those is how a record stops being one. Upstream-facing
 # reports and model cards are dated records of another tree; a vendored skill's references are its own
 RECORD_DIRS = ("docs/adr/", "docs/maintainer/", "docs/upstream-reports/",
-               "model-cards/", "docs/features/")
+               "docs/designs/doc-audit/", "model-cards/", "docs/features/")
 
 SUPERSEDED = re.compile(
     r"\b(superseded|withdrawn|obsolete|no longer (?:exists|used|applies)|has been removed|"
@@ -43,7 +44,7 @@ LIVE_MARKER = re.compile(r"^\s*(?:#+\s*)?\*{0,2}(SUPERSEDED|WITHDRAWN|OBSOLETE|A
 # a token that looks like a repository path: at least one slash, a known extension or directory shape
 PATH_TOKEN = re.compile(r"`([A-Za-z0-9_][\w./-]*/[\w./-]+)`")
 KNOWN_EXT = (".py", ".cpp", ".cu", ".cuh", ".h", ".hpp", ".md", ".json", ".cmake", ".cmd", ".bat",
-             ".txt", ".csv", ".yaml", ".yml", ".tsv", ".ps1", ".sh", ".cuh")
+             ".txt", ".csv", ".yaml", ".yml", ".tsv", ".ps1", ".sh")
 
 # Counts are only read from suite-shaped phrases. "20 tests" in a feature note is a statement about
 # that feature, and a suite's own history of counts ("size moved from 135 to 174") is a record of
@@ -172,7 +173,9 @@ def main() -> int:
     # in neither that list nor the machine's artifact home is either retired or misspelled, and both
     # send a reader to something they cannot run. Advisory, because a document may legitimately discuss
     # a retired artifact - docs/maintainer/qwen3.8-27b-artifact.md keeps the retired ones on purpose.
-    shipped = set(re.findall(r'art="?([\w.]+)"?', read(REPO / "tools" / "release" / "profiles.py")))
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from profiles import PROFILES
+    shipped = {p["art"] for p in PROFILES if p.get("art")}
     home = Path(r"C:\AI\models")
     present = {p.name for p in home.glob("*.ninfer")} if home.is_dir() else set()
     unknown_artifacts: list[tuple[str, str]] = []

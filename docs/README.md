@@ -54,7 +54,7 @@ formats, layouts, aliases and source transforms, with a section per line in Sect
 
 ## Open work
 
-[Open issues](issue-checklist.md) keeps pending problems and MLA performance work.
+[Open issues](issue-checklist.md) keeps **upstream's** pending problems and MLA performance work (not Windows-port release defects).
 Qwen4-27B's [architecture and quantization](designs/qwen4-27b-rtx5090.md) preserves the
 standalone pre-study geometry assumptions and representation choices. Inkling-2-Mini's
 [extended op spec](designs/inkling2-extended-ops-rtx5090.md),

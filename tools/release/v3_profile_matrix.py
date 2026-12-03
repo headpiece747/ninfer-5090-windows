@@ -747,13 +747,13 @@ def run_profile(art: str = "", spec: str = "", draft: int = 0, vision: bool = Fa
     ready = False
     text = ""
     try:
-        for attempt in range(5):
+        for attempt in range(10):
             proc, fh = start(profile, args, log)
             ready = wait_ready(PORT, proc)
             if ready:
                 time.sleep(3)  # let the capacity/stats lines flush
             text = log.read_text(encoding="utf-8", errors="replace") if log.exists() else ""
-            if ready or "cudaMallocHost: out of memory" not in text or attempt == 4:
+            if ready or "cudaMallocHost: out of memory" not in text or attempt == 9:
                 break
             if proc is not None and proc.poll() is not None:
                 if fh is not None:
@@ -766,7 +766,7 @@ def run_profile(art: str = "", spec: str = "", draft: int = 0, vision: bool = Fa
             attempt_log = OUT / f"sweep_{tag}.attempt{attempt}.txt"
             if log.exists():
                 attempt_log.write_text(text, encoding="utf-8")
-            time.sleep(5 * (attempt + 1))
+            time.sleep(min(20, 5 * (attempt + 1)))
             freed = wait_free()
             wait_host_memory()
             kv_before = gpu_used_mib()

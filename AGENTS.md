@@ -136,6 +136,16 @@ Read the authority relevant to the current decision; this is not a mandatory rea
 
 ## Windows port
 
+### Port scope
+
+Keep upstream's (`Neroued/ninfer`) model architectures (`src/models/`), ops, runtime, and HTTP
+server (`src/serve/`) aligned with `upstream/dev` (v3 or better) with zero unreviewed drift or
+regressions. Modify upstream-owned files only for native Windows/MSVC/WDDM portability (`windows`)
+or explicitly measured, justified `product` entries recorded in `tools/release/port_delta_baseline.json`.
+Ship, fingerprint, and measure only this port's curated Qwen3.8-27B `.v3.ninfer` artifacts and Windows
+launchers governed by `tools/release/profiles.py`; other upstream architectures remain available through
+the shared engine and custom weight conversion without port shipping or benchmarking.
+
 ### Local environment
 
 MSVC 14.51, CUDA 13.3. Tooling Python is `C:\vllm-env\Scripts\python.exe`; use it explicitly.

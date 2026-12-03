@@ -9,7 +9,8 @@ Chinese originals are the source of truth and are not modified.**
 Upstream maintains these documents in Chinese, so a translation is a permanent divergence: every
 future upstream merge conflicts in every translated file, and a reviewer reading the merge cannot
 tell a real behavioural change from a wording change. Measured on 2026-10-29, after upstream's
-consolidation, the twelve documents hold roughly 15,650 CJK characters.
+consolidation, the twelve documents then in the tree held roughly 15,650 CJK characters (a
+thirteenth, `inkling2-model.md`, was added verbatim from upstream on 2026-12-02).
 
 The trade is accepted deliberately: an English reader gets each document's decisions and its scope
 here, and follows the link for the mechanism. That is enough to review a change against the design,
