@@ -14,7 +14,7 @@ memory-headroom calibration, licensing completeness, and end-user packaging fixe
   entries (and removing obsolete Windows-only timer/header/timing leftovers in `apps/serve/main.cpp`,
   `src/serve/operational_log.h`, `src/models/common/frontend/prompt.h`, and `qwen3_5/config.*`).
 - **WDDM Headroom Bump & Virtual Commit Resilience**: Raised launcher `--memory-headroom` to
-  `1536MiB` (`295,432-406,590` KV tokens across all eight lanes, `986.7 MiB-1.33 GiB` free VRAM) and
+  `1536MiB` (`295,609-406,590` KV tokens across all eight lanes, `808.1 MiB-1.38 GiB` free VRAM) and
   hardened server/harness recovery around `cudaMallocHost` pagefile commits on 48 GiB hosts
   (`README.md` documents the `>=16 GiB` / system-managed pagefile recommendation).
 - **Release Packaging, Licensing & Converter Portability**:
@@ -39,7 +39,7 @@ memory-headroom calibration, licensing completeness, and end-user packaging fixe
   `.github/workflows/gpu.yml` (`jpeg/` staging, suite exit-code propagation, `shell: cmd`).
 - **Verification**: `240` CTest targets (`227` executed & passed, `10` optional skipped for non-product
   `Qwen4`/`Inkling2`/CLI-arg tests, `3` expected baselined failures on `qwen3_5` `dflash`/`moe`/`moe_offload`
-  with `qwen3_8_27b_nvfp4qat.v3.ninfer`; `check_test_baseline.py` reports `237/240`), `check_test_mutation.py` (`MUTATION_EXIT=0`), `8` host ASan tests clean (`FAILED=0`), `5`-test `compute-sanitizer --tool memcheck --error-exitcode 1` subset clean (`68`, `85`, `366`, `35`, `247` cases, `ERROR SUMMARY: 0 errors`), 8-lane fingerprint folded (`+0.7%` median), extracted archive acceptance (text `14` tokens & vision `16` tokens HTTP `200`, `build_model --list`, `tools.convert --help`) on engine `53773912b53b` (plus `8/8` live launchers & `5/5` cache capacity hold `98.5%` on `61f1cbb20f1e`, and `3.0 min` live `soak.py` `309` requests / `0` failures / `99.6%` multi-turn prefix reuse on `68ccd9201a13`; archive size and SHA-256 recorded in `docs/designs/release-v1.2.7/plan.md`).
+  with `qwen3_8_27b_nvfp4qat.v3.ninfer`; `check_test_baseline.py` reports `237/240`), `check_test_mutation.py` (`MUTATION_EXIT=0`), `8` host ASan tests clean (`FAILED=0`), `5`-test `compute-sanitizer --tool memcheck --error-exitcode 1` subset clean (`68`, `85`, `366`, `35`, `247` cases, `ERROR SUMMARY: 0 errors`), 8-lane fingerprint folded (`+0.7%` median), `8/8` live launchers verified (`295,609-406,590` KV tokens, `808.1 MiB-1.38 GiB` startup free VRAM, text & image HTTP `200`), `5/5` cache capacity hold (`98.5%`), `3.0 min` live `soak.py` (`363` requests, `120.7 req/min`, p50 `0.42s`, p95 `1.30s`, max `1.99s`, `19,578` completion tokens, `0` failures), and extracted archive acceptance (text `14` tokens & vision `16` tokens HTTP `200`, `build_model --list`, `tools.convert --help`), all measured on engine `53773912b53b` (archive size and SHA-256 recorded in `docs/designs/release-v1.2.7/plan.md`).
 
 ---
 
@@ -408,7 +408,7 @@ against the target argmax for its verify column, and the maintainer notes state 
 speculation "does not impose token or logits equality between different quantization,
 prefill or kernel paths" — the batched verify kernel is not the single-token decode path,
 so a near-tie can flip. Speculation measured roughly 2.4-4.6x faster across the current lanes
-(195.9-402.4 tok/s across all eight shipped profiles vs 80.1-84.8 tok/s non-speculative baseline).
+(197.7-407.3 tok/s across all eight shipped profiles vs 80.1-84.8 tok/s non-speculative baseline).
 
 ## Fixed in 1.1.0
 

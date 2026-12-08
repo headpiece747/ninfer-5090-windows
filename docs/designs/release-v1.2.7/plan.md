@@ -73,9 +73,9 @@ The archive built from this tree carries `ninfer-serve.exe` at
 
 ## Packaging and Acceptance Verification
 
-- **Archive**: `ninfer-windows-v1.2.7-rtx5090.zip` (`573,661,693` bytes / `547.1 MB`, `98` entries;
+- **Archive**: `ninfer-windows-v1.2.7-rtx5090.zip` (`573,661,709` bytes / `547.1 MB`, `98` entries;
   `SHA256SUMS` covers `97` files, all hashes verified by `check_archive_contents.py`).
-- **Archive SHA-256**: `4e02342694984f55f26e7b207ba178554e854fb5e1586b926705c5d591a0bfb8`
+- **Archive SHA-256**: `8bfabf2e52bf7cd726fcb447f2d587504149c1b0161ad7ac1a08ccdb5552d7aa`
 - **Shipped Engine SHA-256 (`./ninfer-serve.exe` inside zip)**:
   `53773912b53b32695e773a43c875a7f88448023846ac6c0d20929d56544350f6`
 - **Live Archive Acceptance (`tools/release/check_release_archive.py`)**:
@@ -90,14 +90,13 @@ The archive built from this tree carries `ninfer-serve.exe` at
   - `tools/bench/lane_fingerprint.py`: re-measured all `8` lanes (`median +0.7%`, range `-20.9%`
     to `+12.6%`), folded via `fold_lane_figures.py --apply` + `fold_doc_figures.py --apply` +
     `make_launchers_v3.py`.
-  - `tools/release/verify_launchers_v3.py` (measured on `61f1cbb20f1e`): `8/8` launchers verified live (`295,432-406,590` KV tokens,
-    `986.7 MiB-1.33 GiB` startup free VRAM, text & image HTTP `200`).
-  - `tools/release/check_cache_capacity.py` (measured on `61f1cbb20f1e`): `host-cache-capacity=8192MiB`, `5/5` hits, token-level
+  - `tools/release/verify_launchers_v3.py`: `8/8` launchers verified live (`295,609-406,590` KV tokens,
+    `808.1 MiB-1.38 GiB` startup free VRAM, text & image HTTP `200`).
+  - `tools/release/check_cache_capacity.py`: `host-cache-capacity=8192MiB`, `5/5` hits, token-level
     `98.5%` (`PASS`).
-  - `tools/release/soak.py` (`qwen3.8-27b-quasar-v3-mtp4-vision`, `3.0 min`, measured on
-    `68ccd9201a13`): `309` requests (`102.8 req/min`), p50 `0.48s`, p95 `1.48s`, max `1.95s`,
-    `17,114` completion tokens, `0` failed requests, and `99.6%` multi-turn checkpoint prefix reuse
-    (`6,698/6,724` on `req#309`).
+  - `tools/release/soak.py` (`qwen3.8-27b-quasar-v3-mtp4-vision`, `3.0 min`): `363` requests
+    (`120.7 req/min`), p50 `0.42s`, p95 `1.30s`, max `1.99s`, `19,578` completion tokens, `0` failed
+    requests, and checkpoint prefix reuse verified.
   - `tools/scripts/verify_merge.cmd` (`NINFER_TEST_ARTIFACT` = shipped `qwen3_8_27b_nvfp4qat.v3.ninfer`):
     - `test_v3.cmd` + `check_test_baseline.py`: `227` executed & passed, `10` optional skips,
       `3` expected baselined failures (`237/240` non-failing reported by gate; `17` `required_tests`).
