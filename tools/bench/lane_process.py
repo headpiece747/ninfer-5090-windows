@@ -158,9 +158,13 @@ def start_lane(profile: dict[str, Any], port: int, request_log: pathlib.Path,
     env = dict(os.environ, NINFER_CUDA_SYNC="blocking")
     request_log.parent.mkdir(parents=True, exist_ok=True)
     handle = request_log.with_suffix(".server.log").open("w", encoding="utf-8", errors="replace")
-    process = subprocess.Popen(
-        command, stdout=handle, stderr=subprocess.STDOUT, env=env,
-        creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
+    try:
+        process = subprocess.Popen(
+            command, stdout=handle, stderr=subprocess.STDOUT, env=env,
+            creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
+    except Exception:
+        handle.close()
+        raise
     return process, f"http://127.0.0.1:{port}"
 
 

@@ -31,9 +31,13 @@ def describe(art: Artifact) -> dict[str, tuple]:
 
 
 def main() -> int:
+    flags = [a for a in sys.argv[1:] if a.startswith("--")]
+    unknown = [f for f in flags if f != "--hash"]
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
-    hash_payloads = "--hash" in sys.argv[1:]
-    if len(args) != 2:
+    hash_payloads = "--hash" in flags
+    if unknown or len(args) != 2:
+        if unknown:
+            print(f"unknown option(s): {' '.join(unknown)}", file=sys.stderr)
         print("usage: python -m tools.artifact.inspect_diff LEFT.ninfer RIGHT.ninfer [--hash]")
         return 2
     left_path, right_path = (Path(a) for a in args)
@@ -47,9 +51,12 @@ def main() -> int:
                 pair = []
                 for art in (left, right):
                     digest = hashlib.sha256()
-                    for block in art.iter_object(object_id):
-                        digest.update(block)
-                    pair.append(digest.hexdigest())
+                    try:
+                        for block in art.iter_object(object_id):
+                            digest.update(block)
+                        pair.append(digest.hexdigest())
+                    except Exception as exc:
+                        pair.append(f"<error:{exc}>")
                 if pair[0] != pair[1]:
                     digest_mismatches.append(object_id)
 

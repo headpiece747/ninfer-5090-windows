@@ -155,9 +155,13 @@ def read_record(path: Path) -> Record:
             count = _U32.unpack(handle.read(_U32.size))[0]
             indices: list[list[int]] = []
             logprobs: list[list[float]] = []
-            for _ in range(count):
-                indices.append(list(struct.unpack(f"<{k}i", handle.read(4 * k))))
-                logprobs.append(list(struct.unpack(f"<{k}f", handle.read(4 * k))))
+            for rec_idx in range(count):
+                idx_bytes = handle.read(4 * k)
+                lp_bytes = handle.read(4 * k)
+                if len(idx_bytes) != 4 * k or len(lp_bytes) != 4 * k:
+                    raise ValueError(f"{path}: stream {sid}: truncated record {rec_idx}")
+                indices.append(list(struct.unpack(f"<{k}i", idx_bytes)))
+                logprobs.append(list(struct.unpack(f"<{k}f", lp_bytes)))
             streams.append(Stream(sid, domain, digest, indices, logprobs))
         actual = sum(len(s.indices) for s in streams)
         if actual != positions:

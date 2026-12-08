@@ -183,11 +183,11 @@ __launch_bounds__(BlockSize) __global__
             if (static_cast<int>(key >> 8) == s_bin) { atomicAdd(&s_hist_b[key & 0xFFu], 1); }
         }
     }
-    // block_reduce_sum's cross-warp step is guarded by `if (warp == 0)`, so its result is the true
-    // total only inside warp 0. Publishing it through shared state is what makes the log-partition
+    // block_reduce_sum's cross-warp step ends in warp_reduce_sum, so its result is the true total
+    // only in thread 0. Publishing it through shared state is what makes the log-partition
     // correct in the threads that write the output, which is every thread with j < K.
     const float sum = block_reduce_sum<BlockSize>(local_sum, s_scratch_f);
-    if (tid < kWarpSize) { s_sum = sum; }
+    if (tid == 0) { s_sum = sum; }
 
     if (tid == 0) {
         int rank  = s_remaining;

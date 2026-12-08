@@ -55,7 +55,6 @@ import hashlib
 import json
 import sys
 import time
-import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Any
@@ -121,7 +120,7 @@ def post_completion(port: int, timeout_s: float, temperature: float, seed: int) 
         payload = json.loads(response.read().decode("utf-8"))
     elapsed = time.monotonic() - start
     choice = payload["choices"][0]
-    text = choice["message"]["content"]
+    text = choice["message"]["content"] or ""
     usage = payload.get("usage") or {}
     completion = int(usage.get("completion_tokens") or 0)
     return elapsed, text, completion

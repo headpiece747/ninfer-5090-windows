@@ -6,7 +6,7 @@ Owner: Tobias
 ## Why a release, not just commits
 
 `v1.2.6`'s archive (`18ceab413` on `main`) carries engine `3959d3d68b6e`. `dev` now builds engine
-`61f1cbb20f1e`, synchronizing upstream `Neroued/ninfer@dev` (`d9ad9dea4`..`dc60e8e94`) alongside
+`53773912b53b`, synchronizing upstream `Neroued/ninfer@dev` (`d9ad9dea4`..`dc60e8e94`) alongside
 Windows WDDM headroom calibration, licensing completeness, and end-user packaging fixes:
 
 - **Upstream Synchronization (`d9ad9dea4`..`dc60e8e94`) & Scope Governance**: Kept `src/models/`
@@ -49,7 +49,7 @@ container change since `v1.2.6`).
 ## Certified Engine Identity
 
 The archive built from this tree carries `ninfer-serve.exe` at
-`61f1cbb20f1ee88429e4ad7c6bafbaec2b05d3c7714b3a0cd106465d3ce3d170`, identical to `MEASURED_ENGINE` in
+`53773912b53b32695e773a43c875a7f88448023846ac6c0d20929d56544350f6`, identical to `MEASURED_ENGINE` in
 `tools/release/profiles.py`, so the published figures and the shipped binary match.
 
 ## Release target and branch
@@ -73,26 +73,26 @@ The archive built from this tree carries `ninfer-serve.exe` at
 
 ## Packaging and Acceptance Verification
 
-- **Archive**: `ninfer-windows-v1.2.7-rtx5090.zip` (`573,668,595` bytes / `547.1 MB`, `98` entries;
+- **Archive**: `ninfer-windows-v1.2.7-rtx5090.zip` (`573,661,693` bytes / `547.1 MB`, `98` entries;
   `SHA256SUMS` covers `97` files, all hashes verified by `check_archive_contents.py`).
-- **Archive SHA-256**: `e80ca1d42a44d627f9df95b145d7bcf01db47911737f2548731adf254b05b867`
+- **Archive SHA-256**: `4e02342694984f55f26e7b207ba178554e854fb5e1586b926705c5d591a0bfb8`
 - **Shipped Engine SHA-256 (`./ninfer-serve.exe` inside zip)**:
-  `61f1cbb20f1ee88429e4ad7c6bafbaec2b05d3c7714b3a0cd106465d3ce3d170`
+  `53773912b53b32695e773a43c875a7f88448023846ac6c0d20929d56544350f6`
 - **Live Archive Acceptance (`tools/release/check_release_archive.py`)**:
   - Extracted to isolated temp path containing a space (`release check`) and launched
     `start_quasar_v3_dflash2_vision.bat`
   - `engine beside the launcher: True`
   - `build_model --list : PASS`, `tools.convert --help : PASS`
   - `serves from the extracted copy : True  ['qwen3.8-27b-quasar-v3-dflash2-vision']`
-  - `chat : HTTP 200, 16 tokens`
+  - `chat : HTTP 200, 14 tokens`
   - `vision : HTTP 200, 16 tokens` (`exit 0`)
-- **Runtime & Gate Summary on `61f1cbb20f1e`**:
-  - `tools/bench/lane_fingerprint.py`: re-measured all `8` lanes (`median +0.3%`, range `-30.6%`
-    to `+44.2%`), folded via `fold_lane_figures.py --apply` + `fold_doc_figures.py --apply` +
+- **Runtime & Gate Summary on `53773912b53b`**:
+  - `tools/bench/lane_fingerprint.py`: re-measured all `8` lanes (`median +0.7%`, range `-20.9%`
+    to `+12.6%`), folded via `fold_lane_figures.py --apply` + `fold_doc_figures.py --apply` +
     `make_launchers_v3.py`.
-  - `tools/release/verify_launchers_v3.py`: `8/8` launchers verified live (`295,432-406,590` KV tokens,
+  - `tools/release/verify_launchers_v3.py` (measured on `61f1cbb20f1e`): `8/8` launchers verified live (`295,432-406,590` KV tokens,
     `986.7 MiB-1.33 GiB` startup free VRAM, text & image HTTP `200`).
-  - `tools/release/check_cache_capacity.py`: `host-cache-capacity=8192MiB`, `5/5` hits, token-level
+  - `tools/release/check_cache_capacity.py` (measured on `61f1cbb20f1e`): `host-cache-capacity=8192MiB`, `5/5` hits, token-level
     `98.5%` (`PASS`).
   - `tools/release/soak.py` (`qwen3.8-27b-quasar-v3-mtp4-vision`, `3.0 min`, measured on
     `68ccd9201a13`): `309` requests (`102.8 req/min`), p50 `0.48s`, p95 `1.48s`, max `1.95s`,
@@ -106,4 +106,4 @@ The archive built from this tree carries `ninfer-serve.exe` at
     - `test_v3_compute_sanitizer.cmd`: `5`-test `compute-sanitizer --tool memcheck --error-exitcode 1`
       subset clean (`68`, `85`, `366`, `35`, `247` cases; all `5` logs `0 errors`).
     - `check_lane_figures.py --serve build\apps\ninfer-serve.exe`: `PASS` (`8` lanes match engine
-      `61f1cbb20f1e`).
+      `53773912b53b`).

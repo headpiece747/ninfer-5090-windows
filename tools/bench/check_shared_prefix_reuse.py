@@ -441,8 +441,8 @@ def main() -> int:
         # one the Program refused, one skipped at the shortlist key) with path counts, so a refusal is
         # no longer attributable from the counters alone -- read the PATH and the hit count instead.
         for name in (
-            "root_selections",
-            "checkpoint_selections",
+            "root",
+            "checkpoint",
             "reused_prompt_tokens",
             "last_selected_frontier_tokens",
         ):
@@ -496,7 +496,7 @@ def main() -> int:
         # ADR-0009's refusal-detail counters -- a candidate that reached the plan, one the Program
         # refused, one skipped at the shortlist key -- went with the context-cache rewrite, so a refusal
         # is no longer attributable from the counters: they say which path won, not why another lost.
-        elif selections.get("checkpoint_selections"):
+        elif selections.get("checkpoint"):
             print("  ATTRIBUTED: a checkpoint selection won in this run, so a reuse was served.")
         else:
             print("  ATTRIBUTED: no shared entry reached a reuse plan at all in this run.")

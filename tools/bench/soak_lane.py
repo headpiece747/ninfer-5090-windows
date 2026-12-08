@@ -53,7 +53,9 @@ sys.path.insert(0, str(REPO / "tools" / "release"))
 from profiles import PROFILES, launcher_args  # noqa: E402
 from engine import spawn_engine, stop_engine  # noqa: E402
 
-profile = next(p for p in PROFILES if args.lane in p["file"])
+profile = next((p for p in PROFILES if args.lane in p["file"]), None)
+if profile is None:
+    raise SystemExit(f"no profile matching {args.lane!r}")
 flags = launcher_args(profile, port=args.port, model_id="qwen3.8-27b-soak")
 lane_log_path = LOG_DIR / f"lane-{args.tag}.log"
 soak_log_path = LOG_DIR / f"soak-{args.tag}.log"

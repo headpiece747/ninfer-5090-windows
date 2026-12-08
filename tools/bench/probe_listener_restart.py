@@ -85,7 +85,11 @@ def main() -> int:
     time.sleep(args.keepalive_wait)
 
     first.terminate()
-    first.wait(timeout=60)
+    try:
+        first.wait(timeout=60)
+    except subprocess.TimeoutExpired:
+        first.kill()
+        first.wait(timeout=15)
     print("first lane stopped", flush=True)
 
     lines = port_state(args.port)

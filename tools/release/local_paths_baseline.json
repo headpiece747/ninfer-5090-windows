@@ -2,7 +2,10 @@
   "paths": {
     "tools/release/check_local_paths.py": {
       "/home/": "the checker's own docstring examples of the patterns it detects",
-      "/Users/": "the checker's own docstring examples of the patterns it detects"
+      "/Users/": "the checker's own docstring examples of the patterns it detects",
+      "C:\\AI\\": "the checker's own docstring examples of the patterns it detects",
+      "C:\\Users\\": "the checker's own docstring examples of the patterns it detects",
+      "C:\\vllm-env\\": "the checker's own docstring examples of the patterns it detects"
     },
     ".audit/models-rebuild.tsv": {
       "C:\\AI\\": "internal decision log (a session record, not product surface)",
@@ -181,6 +184,15 @@
     },
     "docs/designs/inkling2-model-integration-rtx5090.md": {
       "/home/": "upstream design note referencing the author's Linux model directory; recorded, not a path a reader uses."
+    },
+    "tools/release/lane_figures.json": {
+      "C:\\AI\\": "recorded artifact provenance on this machine (C:\\AI)"
+    },
+    "tools/release/port_delta_baseline.json": {
+      "C:\\vllm-env\\": "documents pre-commit/tooling interpreter location (C:\\vllm-env)"
+    },
+    "tools/release/test_baseline.json": {
+      "C:\\AI\\": "documents NINFER_TEST_ARTIFACT path on this machine (C:\\AI)"
     },
     "docs/performance/qwen4-35b-a3b.md": {
       "/home/": "upstream documentation referencing the Linux calibration host layout; recorded, not a path a reader uses."

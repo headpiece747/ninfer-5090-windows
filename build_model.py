@@ -172,12 +172,16 @@ def main() -> int:
     spec = LINES[args.line]
     root = args.hf_src or os.environ.get("NINFER_HF_SRC") or str(HERE / "hf-src")
     dest = Path(args.dest) if args.dest else HERE / "models"
-    out = dest / str(spec["artifact"])
+    out = (dest / str(spec["artifact"])).resolve()
 
     print(f"[INFO] line {args.line}: {spec['note']}")
     print(f"[INFO] sources under {root}; the image will be written to {out}")
 
     if not args.dry_run:
+        if out.exists():
+            print(f"[FAILED] {out} already exists; move it aside or choose another --dest",
+                  file=sys.stderr)
+            return 1
         needed = [str(spec["primary"]), *dict(spec["sources"]).values()]
         missing = [repo for repo in needed if not is_source_complete(root, repo)]
         preflight(args.device, need_fetch=bool(missing))
@@ -189,10 +193,6 @@ def main() -> int:
         if missing:
             print()
             report(root, sorted(set(needed)))
-        if out.exists():
-            print(f"[FAILED] {out} already exists; move it aside or choose another --dest",
-                  file=sys.stderr)
-            return 1
 
     command = converter_command(args.line, root, out, device=args.device)
     print("[INFO] " + " ".join(command))

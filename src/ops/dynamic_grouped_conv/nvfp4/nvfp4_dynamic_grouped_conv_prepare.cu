@@ -32,12 +32,13 @@ __global__ __launch_bounds__(Capacity * 16, 4) void nvfp4_dynamic_grouped_conv_p
             dynamic[(static_cast<std::int64_t>(batch) * width + position) * kCoefficientRows + row]);
     }
     const int position = tid / 16, channel = tid % 16, hidden = group * 16 + channel;
-    const std::int64_t offset = static_cast<std::int64_t>(batch * width + position) * kHidden + hidden;
+    const std::int64_t offset =
+        (static_cast<std::int64_t>(batch) * width + position) * kHidden + hidden;
     if (position < width) { normalized[position][channel] = __bfloat162float(prepared[offset]); }
     __syncthreads();
     if (tid < 2 * Capacity && tid % Capacity < width) {
         const int tap = tid / Capacity, pos = tid % Capacity;
-        finish[((batch * width + pos) * 2 + tap) * kGroups + group] =
+        finish[((static_cast<std::int64_t>(batch) * width + pos) * 2 + tap) * kGroups + group] =
             __float2bfloat16_rn(projected[2 + tap][pos]);
     }
     if (position < width) {

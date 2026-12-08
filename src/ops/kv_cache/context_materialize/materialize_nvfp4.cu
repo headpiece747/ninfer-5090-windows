@@ -315,12 +315,9 @@ void launch_mma(const Tensor& x, const Tensor& positions, const Tensor& counts,
 // envelope's live prefix capacity across requests, not physical padding, exactly as the dense
 // selector reads it.
 namespace {
-enum class Route : std::uint8_t { KSplit16, KSplit24, Mma32, Mma80, Mma96, Fused64, Mma64 };
+enum class Route : std::uint8_t { Mma32, Mma80, Mma96, Fused64, Mma64 };
 
 constexpr Route route_for(std::int32_t columns) {
-    if (columns <= 16) return Route::KSplit16;
-    if (columns <= 24) return Route::KSplit24;
-    if (columns <= 32) return Route::KSplit16;
     if (columns <= 64) return Route::Mma32;
     if (columns <= 80) return Route::Mma80;
     if (columns <= 96) return Route::Mma96;
@@ -340,8 +337,6 @@ void context_kv_materialize_nvfp4_launch(
     // Every column count serves from the MMA family; the small-column grouped schedules of the
     // W8 table land on the 32-column MMA tile.
     switch (route_for(envelope.max_count * context.ne[2])) {
-    case Route::KSplit16:
-    case Route::KSplit24:
     case Route::Mma32:
         launch_mma<64, 32, 128, 2>(context, positions, counts, seq_ptr, device_layers, envelope,
                                    key_scratch, stream);

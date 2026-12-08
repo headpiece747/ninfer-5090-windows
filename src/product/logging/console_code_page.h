@@ -21,11 +21,14 @@ class ConsoleOutputCodePage {
 public:
     ConsoleOutputCodePage() {
         const HANDLE out = ::GetStdHandle(STD_OUTPUT_HANDLE);
-        if (out == nullptr || out == INVALID_HANDLE_VALUE || !::GetConsoleMode(out, &mode_)) {
+        DWORD mode       = 0;
+        if (out == nullptr || out == INVALID_HANDLE_VALUE || !::GetConsoleMode(out, &mode)) {
             return; // redirected, or no console: nothing to change and nothing to restore
         }
         previous_ = ::GetConsoleOutputCP();
-        if (previous_ != CP_UTF8 && ::SetConsoleOutputCP(CP_UTF8) != FALSE) { changed_ = true; }
+        if (previous_ != 0 && previous_ != CP_UTF8 && ::SetConsoleOutputCP(CP_UTF8) != FALSE) {
+            changed_ = true;
+        }
     }
     ~ConsoleOutputCodePage() {
         if (changed_) { ::SetConsoleOutputCP(previous_); }
@@ -34,7 +37,6 @@ public:
     ConsoleOutputCodePage& operator=(const ConsoleOutputCodePage&) = delete;
 
 private:
-    DWORD mode_    = 0;
     UINT previous_ = 0;
     bool changed_  = false;
 };

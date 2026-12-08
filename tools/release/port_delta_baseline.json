@@ -731,7 +731,7 @@
       "status": "M",
       "disposition": "unknown",
       "review": "product",
-      "reason": "Port fix: when pausing an Active sequence mid-Replay (Lifecycle::Replaying), restores both control.lifecycle = control.resume_lifecycle and state.continuation.metadata.execution_frontier = saved->frontier before saving ResumeState (goldfish [models-1-1], covered in tests/models/qwen3_5/test_native_transactions.cpp), and defers capture_reservation.reset() in prepare_pause() until all fallible validation and reservation checks succeed."
+      "reason": "Port fix: defers capture_reservation.reset() in prepare_pause() until all fallible validation and reservation checks succeed, while keeping upstream's execution_frontier/replay separation."
     },
     "src/models/qwen3_5/session/request.cpp": {
       "status": "M",
@@ -1119,6 +1119,12 @@
       "disposition": "unknown",
       "review": "product",
       "reason": "Ungates TMA ladder on Windows RTX 5090 (measured: docs/maintainer/fp8-ungated-bands.md) and aligns partial_capacity_bytes threshold to kBandBulkSelectsAt (288)."
+    },
+    "src/ops/linear/projection/fp8/dgx_spark/shapes/n2048_k4096.cu": {
+      "status": "M",
+      "disposition": "product",
+      "review": "product",
+      "reason": "Updates Fp8A8TmaSplitKSchedule to Fp8A8SplitKSchedule matching fp8_schedule.cuh."
     },
     "src/ops/linear/projection/fp8/shapes/n16384_k5120.cu": {
       "status": "M",
@@ -1539,7 +1545,7 @@
       "status": "M",
       "disposition": "unknown",
       "review": "product",
-      "reason": "Unrouted HTTP statuses now leave as a JSON error envelope. Its own comment gives the reason: a client that parses every response as JSON -- the SDK-backed harnesses -- otherwise crashes on httplib's plain-text page. Covered by tests/test_http_error_handler.cpp."
+      "reason": "Unrouted HTTP statuses (404/405/generic) leave as a JSON error envelope so SDK-backed harnesses do not crash on plain-text pages (tests/test_http_error_handler.cpp), sets read/write transport_timeout_sec derived from pending_timeout_ms with a 300s floor so stalled clients do not hold slots, and adds CORS Allow-Headers for x-stainless-*, traceparent, baggage, and x-request-id."
     },
     "src/serve/http_transport.cpp": {
       "status": "M",

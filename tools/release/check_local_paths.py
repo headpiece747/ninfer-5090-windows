@@ -46,7 +46,7 @@ BASELINE = Path(__file__).resolve().parent / "local_paths_baseline.json"
 # Personal/machine roots. A drive-letter absolute path is only flagged when it is rooted at one of
 # these, so a documented install path (C:\Program Files, C:\CUDA) stays clean.
 WINDOWS_ROOTS = ("Users", "AI", "vllm-env")
-WIN_PATH = re.compile(r"[A-Za-z]:\\" + r"(?:" + "|".join(WINDOWS_ROOTS) + r")\\")
+WIN_PATH = re.compile(r"[A-Za-z]:\\{1,2}" + r"(?:" + "|".join(WINDOWS_ROOTS) + r")\\{1,2}")
 UNIX_PATH = re.compile(r"(?<![\w.])/(?:home|Users)/")
 
 SKIP_DIR_PARTS = {"third_party", "build", "build-test", "build-asan", "build-bench", ".git", "tests"}
@@ -97,7 +97,7 @@ def path_findings(files: list[Path] | None = None) -> list[tuple[str, int, str]]
             relative = path.as_posix()
         for number, line in enumerate(text.splitlines(), start=1):
             for match in list(WIN_PATH.finditer(line)) + list(UNIX_PATH.finditer(line)):
-                found.append((relative, number, match.group(0)))
+                found.append((relative, number, match.group(0).replace("\\\\", "\\")))
     return found
 
 

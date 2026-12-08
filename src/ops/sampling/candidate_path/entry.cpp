@@ -7,7 +7,6 @@
 #include <cstdint>
 #include <stdexcept>
 #include <string>
-#include <type_traits>
 
 namespace ninfer::ops {
 namespace {
@@ -26,14 +25,6 @@ struct ValidatedCodebook {
     QType type;
     int rows;
 };
-
-[[maybe_unused]] ValidatedCodebook validate_codebook(const Tensor& codebook, const char* name,
-                                                     Device device) {
-    const int rows = codebook.ne[1];
-    if (rows < 1) throw std::invalid_argument("candidate_selector_path: empty codebook");
-    operand::tensor(codebook, DType::BF16, {kCodebookRank, rows}, 16, kOp, name, device);
-    return {{codebook.data, nullptr}, operand::range(codebook, kOp), {}, QType::BF16, rows};
-}
 
 ValidatedCodebook validate_codebook(const Weight& codebook, const char* name, Device device) {
     operand::device(codebook.device, device, kOp, name);
@@ -73,10 +64,9 @@ ValidatedCodebook validate_codebook(const Weight& codebook, const char* name, De
             rows};
 }
 
-template <class Codebook>
 void execute(CandidateSelectorInput input, const Tensor& ids, const Tensor& unary,
              const Tensor& keys, const Tensor& hidden, const Tensor& anchors,
-             const Codebook& predecessor, const Codebook& successor, int token_domain,
+             const Weight& predecessor, const Weight& successor, int token_domain,
              const Tensor& positions, const SamplingConfig* configs, Tensor& drafts, Tensor& q,
              const Tensor& confidence, const Tensor& live_rows, MemoryArena& workspace,
              CudaExecutionView execution) {
@@ -139,15 +129,9 @@ void execute(CandidateSelectorInput input, const Tensor& ids, const Tensor& unar
     }
     const std::span<const operand::Range> operands(ranges.begin(), next);
     operand::disjoint(operands, kOp);
-    const Weight* pred_weight = nullptr;
-    const Weight* succ_weight = nullptr;
-    if constexpr (std::is_same_v<Codebook, Weight>) {
-        pred_weight = &predecessor;
-        succ_weight = &successor;
-    }
     candidate_path_detail::execute_candidate_path(
         input, ids, unary, keys, hidden, anchors, {pred.type, pred.planes, succ.planes},
-        pred_weight, succ_weight, positions, configs, drafts, q, confidence, live_rows, operands,
+        &predecessor, &successor, positions, configs, drafts, q, confidence, live_rows, operands,
         workspace, execution.stream());
 }
 } // namespace

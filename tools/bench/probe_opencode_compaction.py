@@ -296,8 +296,10 @@ def main() -> int:
         drops = [(i, totals[i - 1] - totals[i]) for i in range(1, len(totals))
                  if totals[i] < totals[i - 1]]
         results[arm]["drops"] = [{"index": i, "drop": d} for i, d in drops]
-        results[arm]["largest_drop"] = ({"index": drops[-1][0], "drop": max(drops, key=lambda p: p[1])[1]}
-                                        if drops else None) if drops else None
+        biggest = max(drops, key=lambda p: p[1]) if drops else None
+        results[arm]["largest_drop"] = (
+            {"index": biggest[0], "drop": biggest[1]} if biggest is not None else None
+        )
 
     out.write_text(json.dumps(results, indent=2), encoding="utf-8")
 

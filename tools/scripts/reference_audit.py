@@ -172,6 +172,8 @@ def audit(path_text: str, quiet: bool) -> tuple[int, list[str]]:
         # labelled, because a directory like `out/` is named in hundreds of files for other reasons --
         # a first version scanned those first and buried the paragraph that mattered under the cap.
         named = sorted({p for p, _, _ in references})
+        if len(named) > MAX_FILES_SCANNED:
+            print(f"    NOTE: retention scan capped at first {MAX_FILES_SCANNED} of {len(named)} named file(s)")
         for p in named[:MAX_FILES_SCANNED]:
             # Both needles in the precise pass: the document that records a file's fate may name it
             # in one paragraph and state the fate in another, and the paragraph stating it names the
@@ -225,6 +227,7 @@ if __name__ == "__main__":
         # documented way to leave quietly, and the audit's own answer is unaffected.
         import os
 
-        devnull = os.open(os.devnull, os.O_WRONLY)
-        os.dup2(devnull, sys.stdout.fileno())
+        if hasattr(os, "dup2"):
+            devnull = os.open(os.devnull, os.O_WRONLY)
+            os.dup2(devnull, sys.stdout.fileno())
         sys.exit(0)

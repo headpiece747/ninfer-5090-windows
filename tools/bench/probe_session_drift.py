@@ -71,6 +71,9 @@ def main() -> int:
     artifact = Path(raw) if Path(raw).is_absolute() else Path(r"C:\AI\models") / raw
     haystack = "".join(p.read_text(encoding="utf-8", errors="replace")
                        for p in sorted(CORPUS_DIR.glob("*.txt")))
+    if len(haystack) <= args.filler_chars:
+        print(f"haystack ({len(haystack)} chars) must exceed --filler-chars ({args.filler_chars})")
+        return 1
     rng = random.Random(args.seed)
     code = "".join(rng.choice("0123456789abcdef") for _ in range(12))
     print(f"lane {profile['file']}  artifact {artifact.name}")

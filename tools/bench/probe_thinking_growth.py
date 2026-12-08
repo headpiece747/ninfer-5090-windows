@@ -169,8 +169,9 @@ def main() -> int:
     if len(per_turn) > 1:
         growth = (last - first) / (len(per_turn) - 1)
         print(f"\n  mean growth per turn      : {growth:.0f} tokens")
-        print(f"  262,144 / {growth:.0f}            : {262144 / growth:.0f} turns"
-              f"   (short answers; a session returning tool output fills sooner)")
+        if growth > 0:
+            print(f"  262,144 / {growth:.0f}            : {262144 / growth:.0f} turns"
+                  f"   (short answers; a session returning tool output fills sooner)")
     thinking = [e.get("replay_think") or 0 for e in per_turn]
     if thinking:
         print(f"  mean thinking tokens/turn : {sum(thinking) / len(thinking):.0f}"

@@ -86,7 +86,7 @@ def main() -> int:
     # {code, long-code} until 2026-10-13, which folds a short cell into the verdict - and the short cell
     # does invert here: swift dflash2's favours k8v4 by 11% while its served-length cell favours fp8 by
     # 7.9%. The short and non-code cells are printed below the verdict as disclosed costs instead.
-    served_label = "long-code" if "long-code" in cells else "code"
+    served_label = "long-code" if "long-code" in cells else ("code" if "code" in cells else cells[0])
     print(f"\n  {'value':8s} {'code':>9} {'long-code':>10} {'long-chinese':>13} {'served':>15}")
     worst: dict[str, float] = {}
     for value in values:
@@ -100,7 +100,8 @@ def main() -> int:
 
     if len(worst) == 2:
         (a, a_worst), (b, b_worst) = worst.items()
-        margin = abs(a_worst - b_worst) / max(a_worst, b_worst) * 100.0
+        denom = max(a_worst, b_worst)
+        margin = (abs(a_worst - b_worst) / denom * 100.0) if denom > 0 else 0.0
         winner = a if a_worst > b_worst else b
         print(f"\n  deciding cell ({served_label}): {a} {a_worst:.1f} against {b} {b_worst:.1f}"
               f"  ->  {winner} by {margin:.1f}%")
@@ -150,7 +151,7 @@ def main() -> int:
             def mean_of(value: str) -> float:
                 per_round = []
                 for record in runs[value]:
-                    rates = [record[c] for c in ("code", "long-code") if c in record]
+                    rates = [record[c] for c in cells if c in record]
                     if rates:
                         per_round.append(statistics.mean(rates))
                 return statistics.mean(per_round) if per_round else 0.0

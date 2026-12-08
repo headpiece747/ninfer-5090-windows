@@ -24,10 +24,11 @@ from ctypes import wintypes
 TH32CS_SNAPPROCESS = 0x00000002
 INVALID_HANDLE_VALUE = ctypes.c_void_p(-1).value
 
-kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-kernel32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
-kernel32.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
-kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+if sys.platform == "win32":
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+    kernel32.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
 
 
 class PROCESSENTRY32W(ctypes.Structure):
@@ -43,10 +44,11 @@ class PROCESSENTRY32W(ctypes.Structure):
                 ("szExeFile", ctypes.c_wchar * 260)]
 
 
-kernel32.Process32FirstW.restype = wintypes.BOOL
-kernel32.Process32FirstW.argtypes = [wintypes.HANDLE, ctypes.POINTER(PROCESSENTRY32W)]
-kernel32.Process32NextW.restype = wintypes.BOOL
-kernel32.Process32NextW.argtypes = [wintypes.HANDLE, ctypes.POINTER(PROCESSENTRY32W)]
+if sys.platform == "win32":
+    kernel32.Process32FirstW.restype = wintypes.BOOL
+    kernel32.Process32FirstW.argtypes = [wintypes.HANDLE, ctypes.POINTER(PROCESSENTRY32W)]
+    kernel32.Process32NextW.restype = wintypes.BOOL
+    kernel32.Process32NextW.argtypes = [wintypes.HANDLE, ctypes.POINTER(PROCESSENTRY32W)]
 
 
 def snapshot() -> list[tuple[int, int, str]]:
@@ -69,7 +71,11 @@ def snapshot() -> list[tuple[int, int, str]]:
 
 
 def main() -> int:
-    roots = [int(argument) for argument in sys.argv[1:]]
+    try:
+        roots = [int(argument) for argument in sys.argv[1:]]
+    except ValueError:
+        print("usage: check_console_free.py <pid> [<pid> ...]")
+        return 2
     if not roots:
         print("usage: check_console_free.py <pid> [<pid> ...]")
         return 2

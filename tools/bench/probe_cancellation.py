@@ -271,7 +271,8 @@ with lane_log_path.open("w", encoding="utf-8", errors="replace") as lane_log:
 
         # idle: the floor. Everything below is read against it.
         print("\n=== idle ===", flush=True)
-        followup("idle", post(args.port, model_id, FOLLOWER, args.followup_tokens), ids_now())
+        before = ids_now()
+        followup("idle", post(args.port, model_id, FOLLOWER, args.followup_tokens), before)
 
         # abandoned: #184's case. A cold prefill whose client disappears 2 s in.
         print("\n=== abandoned prefill (#184) ===", flush=True)
@@ -289,6 +290,10 @@ with lane_log_path.open("w", encoding="utf-8", errors="replace") as lane_log:
         time.sleep(args.kill_after)
         followup("live", post(args.port, model_id, FOLLOWER, args.followup_tokens), before)
         thread.join(timeout=600)
+        if thread.is_alive():
+            print("  [live] warning: background request still running after 600s", flush=True)
+        elif live.get("status") != 200:
+            print(f"  [live] warning: background request status={live.get('status')}", flush=True)
 
         # generation: #111's case, where a release is expected.
         print("\n=== abandoned generation (#111) ===", flush=True)

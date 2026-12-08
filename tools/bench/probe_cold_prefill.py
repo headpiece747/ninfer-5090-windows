@@ -168,7 +168,7 @@ def main() -> int:
         prefill = r["prefill_gpu_seconds"]
         rate = (tokens / prefill) if prefill else 0.0
         print(f"{r['arm']:<16}{tokens:>11}{r['prefix_cache_hit_tokens'] or 0:>11}"
-              f"{str(r['prefix_reuse_path']):>12}{prefill:>11.4f}{rate:>10.0f}"
+              f"{str(r['prefix_reuse_path']):>12}{(prefill or 0.0):>11.4f}{rate:>10.0f}"
               f"{(r['ttft_seconds'] or 0):>9.3f}")
     print(f"\nwritten: {out.resolve()}")
     return 0

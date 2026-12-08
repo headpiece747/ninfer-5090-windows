@@ -1008,8 +1008,8 @@ def mode_correct(art: str, vision: bool) -> None:
         print(f"  {label:<16} digest {rec.get('digest', '?')} "
               f"| {rec.get('digest_tokens', 0):>5} chars | decode {rec.get('decode_avg')} tok/s")
     control = rows[0][1]
-    match = [r[0] for r in rows[1:] if r[1] == control]
-    differ = [r[0] for r in rows[1:] if r[1] != control]
+    match = [r[0] for r in rows[1:] if r[1] != "?" and r[1] == control]
+    differ = [r[0] for r in rows[1:] if r[1] == "?" or r[1] != control]
     print(f"  -> match control: {match if match else 'none'}")
     print(f"  -> differ from control: {differ if differ else 'none'}")
 

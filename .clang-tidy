@@ -12,15 +12,8 @@
 #     clang-tidy -p build src/core/device_host.cpp
 #
 # Not wired into a gate: the first run on any family needs a human deciding which findings are real.
-Checks: >
-  clang-analyzer-*,
-  bugprone-*,
-  -bugprone-easily-swappable-parameters,
-  -bugprone-narrowing-conversions,
-  -bugprone-branch-clone,
-  -bugprone-macro-parentheses,
-  performance-move-const-arg,
-  performance-unnecessary-copy-initialization
+Checks: >-
+  clang-analyzer-*,bugprone-*,-bugprone-easily-swappable-parameters,-bugprone-narrowing-conversions,-bugprone-branch-clone,-bugprone-macro-parentheses,performance-move-const-arg,performance-unnecessary-copy-initialization
 
 WarningsAsErrors: ""
 HeaderFilterRegex: "^(src|include)/"

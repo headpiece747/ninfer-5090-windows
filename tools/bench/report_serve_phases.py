@@ -102,10 +102,11 @@ def main() -> int:
     warm: list[dict[str, Any]] = []
     for index, record in enumerate(records, 1):
         timing, result = record["timings_seconds"], record["result"]
+        ttft_ms_str = f"{timing['ttft'] * 1000:7.2f}m" if timing["ttft"] is not None else "    n/a "
         print(
             f"  {index:3d} {result['prompt_tokens']:7d} {result['prefix_cache_hit_tokens']:5d}"
             f" {timing['prepare'] * 1000:7.2f}m {timing['prefill'] * 1000:7.2f}m"
-            f" {timing['decode'] * 1000:7.2f}m {timing['ttft'] * 1000:7.2f}m"
+            f" {timing['decode'] * 1000:7.2f}m {ttft_ms_str}"
             f" {timing['total'] * 1000:7.2f}m  {result['prefix_reuse_path']}"
         )
         if index >= arguments.warm_from:
@@ -116,7 +117,8 @@ def main() -> int:
         return 1
 
     def median(field: str) -> float:
-        return statistics.median(r["timings_seconds"][field] for r in warm) * 1000
+        vals = [r["timings_seconds"][field] for r in warm if r["timings_seconds"][field] is not None]
+        return statistics.median(vals) * 1000 if vals else 0.0
 
     prepare_ms, ttft_ms = median("prepare"), median("ttft")
     hits = [r["result"]["prefix_cache_hit_tokens"] for r in warm]
@@ -135,10 +137,9 @@ def main() -> int:
     # a candidate that reached the plan, one the Program refused, one skipped at the shortlist key.
     selections = cache_selection_counters(arguments.log)
     watched = (
-        "shared_stable_prefix",
-        "shared_reuse_candidates",
-        "shared_reuse_declined",
-        "shared_reuse_key_mismatch",
+        "root",
+        "checkpoint",
+        "reused_prompt_tokens",
     )
     print("  cache selection counters (deltas, from the last throughput record):")
     for name in watched:

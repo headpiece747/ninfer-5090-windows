@@ -279,7 +279,7 @@ def growth_summary(samples: list[dict]) -> str:
     answers "is anything leaking" is the slope after the midpoint, where a run that is merely warming
     reads flat.
     """
-    usable = [entry for entry in samples if entry["rss"] is not None or entry["vram"] is not None]
+    usable = [entry for entry in samples if entry.get("rss") is not None or entry.get("vram") is not None]
     if len(usable) < 2:
         return "no growth check: fewer than two samples answered"
     first, last = usable[0], usable[-1]

@@ -116,14 +116,14 @@ def main() -> int:
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
 
-    tests = re.findall(r"Test\s+#\d+:\s+(\S+)", read(args.ctest_list))
+    tests = re.findall(r"Test\s+#\s*\d+:\s+(\S+)", read(args.ctest_list))
     baseline = json.loads(read(REPO / "tools" / "release" / "test_baseline.json") or "{}")
     required = baseline.get("required_tests") or []
     known = baseline.get("known_failures") or {}
     optional = baseline.get("optional_tests") or {}
     py_tests = sorted(p.relative_to(REPO).as_posix()
                       for p in (REPO / "tests").rglob("test_*.py"))
-    hook_pytest = re.findall(r"tests/[\w/.]*test_[\w]*\.py", read(REPO / ".githooks" / "pre-commit"))
+    hook_pytest = re.findall(r"tests/[\w/.-]+", read(REPO / ".githooks" / "pre-commit"))
 
     def purpose(name: str) -> str:
         for prefix, text in AREAS:
@@ -157,7 +157,8 @@ def main() -> int:
                      for p, w, d in PROBES)
     py_rows = "".join(
         f"<tr><td class='n'><code>{html.escape(p)}</code></td><td>"
-        + ("runs in the pre-commit hook" if any(p.endswith(h.split('/')[-1]) for h in hook_pytest)
+        + ("runs in the pre-commit hook"
+           if any(p == h or p.startswith(h.rstrip("/") + "/") for h in hook_pytest)
            else "run by the hook only if listed; otherwise manual")
         + "</td></tr>" for p in py_tests)
 

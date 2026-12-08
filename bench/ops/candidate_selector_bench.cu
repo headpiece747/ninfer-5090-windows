@@ -211,8 +211,9 @@ struct Fixture {
         hidden = Tensor(projected_hidden.span(), DType::BF16, {kRank, kSteps, batch_size});
         anchor = Tensor(anchors.span(), DType::I32, {batch_size});
         if (predecessor_codebook.data()) {
-            const auto codebook_weight = [&](void* data) {
+            const auto codebook_weight = [&](void* data, Device device) {
                 Weight weight{};
+                weight.device        = device;
                 weight.payload       = data;
                 weight.payload_bytes =
                     static_cast<std::uint64_t>(kCodebookRows) * kRank * sizeof(std::uint16_t);
@@ -228,8 +229,8 @@ struct Fixture {
                 weight.layout          = QuantLayout::Contiguous;
                 return weight;
             };
-            predecessor = codebook_weight(predecessor_codebook.data());
-            successor   = codebook_weight(successor_codebook.data());
+            predecessor = codebook_weight(predecessor_codebook.data(), predecessor_codebook.device());
+            successor   = codebook_weight(successor_codebook.data(), successor_codebook.device());
         }
         positions = Tensor(base_positions.span(), DType::I32, {batch_size});
         draft     = Tensor(drafts.span(), DType::I32, {kSteps, batch_size});

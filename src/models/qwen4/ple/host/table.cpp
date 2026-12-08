@@ -51,7 +51,8 @@ Table::Table(const artifact::Reader& reader, const LookupParameters& params)
         constexpr std::size_t alignment = 2U << 20;
         const auto size = artifact::checked_mul(rows, row_.bytes(), "PLE Host shard");
 #ifdef _WIN32
-        void* address = _aligned_malloc(size, alignment);
+        const auto aligned_size = ((size + alignment - 1) / alignment) * alignment;
+        void* address           = _aligned_malloc(aligned_size, alignment);
         if (!address) throw std::bad_alloc();
         std::unique_ptr<std::byte, Shard::Free> data(static_cast<std::byte*>(address));
 #else

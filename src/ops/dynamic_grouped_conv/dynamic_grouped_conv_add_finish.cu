@@ -15,7 +15,8 @@ constexpr int kRows = 5120, kGroups = 320;
 __device__ __forceinline__ void finish_value(int row, int col, int width, float current,
                                              float previous, const __nv_bfloat16* base,
                                              const __nv_bfloat16* delta, __nv_bfloat16* residual) {
-    const int index = col * kRows + row, di = col * 2 * kGroups + row / 16;
+    const std::int64_t index = static_cast<std::int64_t>(col) * kRows + row;
+    const std::int64_t di    = static_cast<std::int64_t>(col) * 2 * kGroups + row / 16;
     float value = fmaf(__bfloat162float(base[2 * kRows + row]) + __bfloat162float(delta[di]),
                        current, __bfloat162float(residual[index]));
     if (col % width != 0)
@@ -29,7 +30,7 @@ __global__ void finish_kernel(const __nv_bfloat16* projected, const __nv_bfloat1
                               const __nv_bfloat16* delta, __nv_bfloat16* residual, int width) {
     const int row = blockIdx.x * blockDim.x + threadIdx.x, col = blockIdx.y;
     if (row >= kRows) return;
-    const int index = col * kRows + row;
+    const std::int64_t index = static_cast<std::int64_t>(col) * kRows + row;
     finish_value(row, col, width, __bfloat162float(projected[index]),
                  col % width ? __bfloat162float(projected[index - kRows]) : 0.0f, base, delta,
                  residual);

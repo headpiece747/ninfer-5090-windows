@@ -84,14 +84,16 @@ def pe_imported_dlls(data: bytes) -> list[str]:
         (
             struct.unpack_from("<II", data, secs_off + i * 40 + 12)[0],
             struct.unpack_from("<I", data, secs_off + i * 40 + 8)[0],
+            struct.unpack_from("<I", data, secs_off + i * 40 + 16)[0],
             struct.unpack_from("<I", data, secs_off + i * 40 + 20)[0],
         )
         for i in range(num_secs)
     ]
 
     def rva2off(rva: int) -> int | None:
-        for s_rva, s_vsz, s_raw in sections:
-            if s_rva <= rva < s_rva + max(s_vsz, 1):
+        for s_rva, s_vsz, raw_bytes, s_raw in sections:
+            mapped = min(s_vsz, raw_bytes) if s_vsz and raw_bytes else (raw_bytes or s_vsz)
+            if s_rva <= rva < s_rva + max(mapped, 1):
                 return s_raw + (rva - s_rva)
         return None
 

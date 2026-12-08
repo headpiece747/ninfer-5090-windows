@@ -140,6 +140,7 @@ httplib::Server::HandlerResponse handle_unrendered_http_error(const product::Ser
                                                               httplib::Response& response) {
     ensure_http_request_id(request, response);
     if (!response.body.empty()) { return httplib::Server::HandlerResponse::Unhandled; }
+    const bool is_anthropic_messages = request.path.rfind("/v1/messages", 0) == 0;
 
     ApiError error;
     if (response.status == 413) {
@@ -154,7 +155,7 @@ httplib::Server::HandlerResponse handle_unrendered_http_error(const product::Ser
         error.status  = 404;
         error.type    = "invalid_request_error";
         error.code    = "not_found";
-        error.message = request.path.rfind("/v1/messages", 0) == 0
+        error.message = is_anthropic_messages
                             ? "requested Anthropic resource was not found"
                             : "The requested resource was not found on this server.";
     } else if (response.status == 405) {
@@ -162,21 +163,20 @@ httplib::Server::HandlerResponse handle_unrendered_http_error(const product::Ser
         error.type    = "invalid_request_error";
         error.code    = "method_not_allowed";
         error.message = "The requested method is not allowed for this endpoint.";
-    } else {        // An unrecognised status on the Anthropic surface belongs to that surface's own handler,
+    } else {
+        // An unrecognised status on the Anthropic surface belongs to that surface's own handler,
         // which renders the real error envelope; a generic one here would replace it. The request
         // ID has already been established, and that is the guarantee this path owes before any
         // rendering. On an OpenAI path the generic envelope is still written, because an
         // SDK-backed client that parses every response as JSON otherwise crashes on httplib's
         // plain-text error page.
-        if (request.path.rfind("/v1/messages", 0) == 0) {
-            return httplib::Server::HandlerResponse::Unhandled;
-        }
+        if (is_anthropic_messages) { return httplib::Server::HandlerResponse::Unhandled; }
         error.status  = response.status != 0 ? response.status : 500;
         error.type    = "api_error";
         error.code    = "internal_error";
         error.message = "An HTTP error occurred (" + std::to_string(error.status) + ")";
     }
-    if (request.path.rfind("/v1/messages", 0) == 0) {
+    if (is_anthropic_messages) {
         write_anthropic_error(response, error, response.get_header_value("request-id"));
     } else {
         write_openai_error(response, error);

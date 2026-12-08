@@ -102,8 +102,8 @@ std::size_t terminal_columns() noexcept {
 #ifdef _WIN32
     CONSOLE_SCREEN_BUFFER_INFO info{};
     if (::GetConsoleScreenBufferInfo(::GetStdHandle(STD_ERROR_HANDLE), &info) != 0) {
-        const auto width = static_cast<std::size_t>(info.dwSize.X);
-        if (width != 0) { return width; }
+        const auto window_width = info.srWindow.Right - info.srWindow.Left + 1;
+        if (window_width > 0) { return static_cast<std::size_t>(window_width); }
     }
     return 120;
 #else

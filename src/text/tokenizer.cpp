@@ -1496,20 +1496,46 @@ Tokenizer::Tokenizer(Tokenizer&& other) noexcept
 
 Tokenizer& Tokenizer::operator=(const Tokenizer& other) {
     if (this != &other) {
+        auto decoded_token_bytes      = decltype(decoded_token_bytes_){};
+        auto valid_token_ids          = decltype(valid_token_ids_){};
+        auto special_token_ids        = decltype(special_token_ids_){};
+        auto pipeline                 = decltype(pipeline_){};
+        auto whole_token_ids          = decltype(whole_token_ids_){};
+        auto bpe_merge_rules          = decltype(bpe_merge_rules_){};
+        auto byte_token_ids           = decltype(byte_token_ids_){};
+        auto added_tokens             = decltype(added_tokens_){};
+        auto added_token_candidates   = decltype(added_token_candidates_){};
+        auto encode_cache             = decltype(encode_cache_){};
+        std::size_t splices           = 0;
+        std::size_t fallbacks         = 0;
+        {
+            std::shared_lock<std::shared_mutex> g2(other.encode_cache_mutex_);
+            decoded_token_bytes    = other.decoded_token_bytes_;
+            valid_token_ids        = other.valid_token_ids_;
+            special_token_ids      = other.special_token_ids_;
+            pipeline               = other.pipeline_;
+            whole_token_ids        = other.whole_token_ids_;
+            bpe_merge_rules        = other.bpe_merge_rules_;
+            byte_token_ids         = other.byte_token_ids_;
+            added_tokens           = other.added_tokens_;
+            added_token_candidates = other.added_token_candidates_;
+            encode_cache           = other.encode_cache_;
+            splices                = other.encode_cache_splices_.load();
+            fallbacks              = other.encode_cache_fallbacks_.load();
+        }
         std::unique_lock<std::shared_mutex> g1(encode_cache_mutex_);
-        std::shared_lock<std::shared_mutex> g2(other.encode_cache_mutex_);
-        decoded_token_bytes_ = other.decoded_token_bytes_;
-        valid_token_ids_ = other.valid_token_ids_;
-        special_token_ids_ = other.special_token_ids_;
-        pipeline_ = other.pipeline_;
-        whole_token_ids_ = other.whole_token_ids_;
-        bpe_merge_rules_ = other.bpe_merge_rules_;
-        byte_token_ids_ = other.byte_token_ids_;
-        added_tokens_ = other.added_tokens_;
-        added_token_candidates_ = other.added_token_candidates_;
-        encode_cache_ = other.encode_cache_;
-        encode_cache_splices_.store(other.encode_cache_splices_.load());
-        encode_cache_fallbacks_.store(other.encode_cache_fallbacks_.load());
+        decoded_token_bytes_    = std::move(decoded_token_bytes);
+        valid_token_ids_        = std::move(valid_token_ids);
+        special_token_ids_      = std::move(special_token_ids);
+        pipeline_               = std::move(pipeline);
+        whole_token_ids_        = std::move(whole_token_ids);
+        bpe_merge_rules_        = std::move(bpe_merge_rules);
+        byte_token_ids_         = byte_token_ids;
+        added_tokens_           = std::move(added_tokens);
+        added_token_candidates_ = std::move(added_token_candidates);
+        encode_cache_           = std::move(encode_cache);
+        encode_cache_splices_.store(splices);
+        encode_cache_fallbacks_.store(fallbacks);
     }
     return *this;
 }

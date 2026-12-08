@@ -80,7 +80,9 @@ from engine import spawn_engine, stop_engine  # noqa: E402
 sys.path.insert(0, str(REPO))
 from tools.ninfer_serve.request_log import records  # noqa: E402
 
-profile = next(p for p in PROFILES if args.lane in p["file"])
+profile = next((p for p in PROFILES if args.lane in p["file"]), None)
+if profile is None:
+    raise SystemExit(f"no profile matching {args.lane!r}")
 print(f"lane: {profile['file']}", flush=True)
 run_stamp = time.strftime("%Y%m%dT%H%M%S")
 request_log = LOG_DIR / f"probe-prefill-floor-{run_stamp}.jsonl"

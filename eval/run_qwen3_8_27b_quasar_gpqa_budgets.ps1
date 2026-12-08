@@ -67,7 +67,7 @@ foreach ($tier in $Tiers) {
         '--model-id', $modelId,
         '--max-context', "$($plan.context)",
         '--context-capacity', 'auto',
-        '--kv-dtype', 'fp8',
+        '--kv-dtype', 'k8v4',
         '--max-concurrency', '1',
         '--host-cache-capacity', '8192MiB',
         '--prefill-chunk', '8192',
@@ -83,27 +83,29 @@ foreach ($tier in $Tiers) {
     $proc = Start-Process -FilePath $server -ArgumentList $arguments -PassThru `
         -RedirectStandardOutput $serverLog -RedirectStandardError "$serverLog.err" -NoNewWindow
 
-    $ready = $false
-    for ($attempt = 1; $attempt -le 180; $attempt++) {
-        try {
-            Invoke-WebRequest -Uri "http://127.0.0.1:$port/health" -TimeoutSec 2 -UseBasicParsing | Out-Null
-            $ready = $true
-            break
-        } catch {
-            if ($proc.HasExited) {
-                throw "ninfer-serve exited before becoming ready; see $serverLog"
+    try {
+        $ready = $false
+        for ($attempt = 1; $attempt -le 180; $attempt++) {
+            try {
+                Invoke-WebRequest -Uri "http://127.0.0.1:$port/health" -TimeoutSec 2 -UseBasicParsing | Out-Null
+                $ready = $true
+                break
+            } catch {
+                if ($proc.HasExited) {
+                    throw "ninfer-serve exited before becoming ready; see $serverLog"
+                }
+                Start-Sleep -Seconds 1
             }
-            Start-Sleep -Seconds 1
         }
+        if (-not $ready) { throw "ninfer-serve did not become ready within 180 seconds; see $serverLog" }
+
+        Write-Host "running suite=$($plan.suite); server_log=$serverLog"
+        $env:PYTHONPATH = Join-Path $repo 'eval'
+        & $python -m ninfer_eval run --config $config --suite $plan.suite
+        if ($LASTEXITCODE -ne 0) { throw "ninfer_eval failed for tier $tier (exit $LASTEXITCODE)" }
+    } finally {
+        if (-not $proc.HasExited) { $proc | Stop-Process -Force }
     }
-    if (-not $ready) { throw "ninfer-serve did not become ready within 180 seconds; see $serverLog" }
-
-    Write-Host "running suite=$($plan.suite); server_log=$serverLog"
-    $env:PYTHONPATH = Join-Path $repo 'eval'
-    & $python -m ninfer_eval run --config $config --suite $plan.suite
-    if ($LASTEXITCODE -ne 0) { throw "ninfer_eval failed for tier $tier (exit $LASTEXITCODE)" }
-
-    if (-not $proc.HasExited) { $proc | Stop-Process -Force }
     Write-Host "completed tier=$tier"
 }
 

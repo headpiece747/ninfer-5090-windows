@@ -206,13 +206,14 @@ __global__ __launch_bounds__(32) void selector_lattice_walk_nvfp4_kernel(DeviceA
 
 } // namespace
 
-void launch_candidate_path_nvfp4(SelectorRoute route, const Tensor& candidate_ids,
-                                 const Tensor& unary_scores, const Tensor& projected_hidden,
-                                 const Tensor& anchors, const Weight& predecessor_codebook,
-                                 const Weight& successor_codebook, const Tensor& base_positions,
-                                 const SamplingConfig* configs, Tensor& drafts, Tensor& proposal_q,
-                                 const Tensor& confidence, const Tensor& live_rows,
-                                 const SelectorWorkspace& workspace, cudaStream_t stream) {
+void execute_candidate_path_nvfp4(SelectorRoute route, const Tensor& candidate_ids,
+                                  const Tensor& unary_scores, const Tensor& projected_hidden,
+                                  const Tensor& anchors, const Weight& predecessor_codebook,
+                                  const Weight& successor_codebook, const Tensor& base_positions,
+                                  const SamplingConfig* configs, Tensor& drafts, Tensor& proposal_q,
+                                  const Tensor& confidence, const Tensor& live_rows,
+                                  const SelectorWorkspace& workspace, cudaStream_t stream) {
+    // Route selection and workspace allocation happen once in execute_candidate_path.
     const DeviceArgs args{static_cast<const std::int32_t*>(candidate_ids.data),
                           static_cast<const float*>(unary_scores.data),
                           static_cast<const __nv_bfloat16*>(projected_hidden.data),
@@ -240,19 +241,6 @@ void launch_candidate_path_nvfp4(SelectorRoute route, const Tensor& candidate_id
         selector_lattice_walk_nvfp4_kernel<<<candidate_ids.ne[2], 32, 0, stream>>>(args, edges);
     }
     CUDA_CHECK(cudaGetLastError());
-}
-
-void execute_candidate_path_nvfp4(SelectorRoute route, const Tensor& candidate_ids,
-                                  const Tensor& unary_scores, const Tensor& projected_hidden,
-                                  const Tensor& anchors, const Weight& predecessor_codebook,
-                                  const Weight& successor_codebook, const Tensor& base_positions,
-                                  const SamplingConfig* configs, Tensor& drafts, Tensor& proposal_q,
-                                  const Tensor& confidence, const Tensor& live_rows,
-                                  const SelectorWorkspace& workspace, cudaStream_t stream) {
-    // Route selection and workspace allocation happen once in execute_candidate_path.
-    launch_candidate_path_nvfp4(route, candidate_ids, unary_scores, projected_hidden, anchors,
-                                predecessor_codebook, successor_codebook, base_positions, configs,
-                                drafts, proposal_q, confidence, live_rows, workspace, stream);
 }
 
 } // namespace ninfer::ops::candidate_path_detail
