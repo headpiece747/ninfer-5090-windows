@@ -182,6 +182,8 @@ public:
     [[nodiscard]] const ContextRecordLayout& layout() const;
     [[nodiscard]] std::uint32_t capacity() const noexcept;
     [[nodiscard]] std::uint32_t occupied() const noexcept;
+
+    [[nodiscard]] std::uint64_t residency_revision() const noexcept { return residency_revision_; }
     [[nodiscard]] static std::size_t metadata_bytes(std::uint32_t logical, std::uint32_t ranks);
     [[nodiscard]] static std::size_t descriptor_bytes(std::uint32_t ranks);
 
@@ -220,11 +222,16 @@ public:
     [[nodiscard]] bool valid(PageId) const noexcept;
     [[nodiscard]] std::uint32_t descriptor_index(PageId) const;
     [[nodiscard]] std::vector<std::uint32_t> ranks(PageId) const;
+    [[nodiscard]] bool has_rank(PageId, std::uint32_t rank) const;
     [[nodiscard]] ContextRecordBinding physical(PageId, std::uint32_t rank) const;
     [[nodiscard]] ContextRecordBinding prepared_physical(PageId, std::uint32_t rank) const;
     [[nodiscard]] std::optional<PageId> page_for_allocation(AllocationId) const noexcept;
     [[nodiscard]] ContextRecordBinding host_binding(PageId, std::uint32_t rank) const;
     [[nodiscard]] std::vector<RecordRelease> records(PageId, ContextMemory) const;
+    void append_records(PageId, ContextMemory, std::vector<RecordRelease>&) const;
+    void append_all_records(PageId, std::vector<RecordRelease>&) const;
+    [[nodiscard]] std::optional<RecordRelease> record(PageId, ContextMemory,
+                                                      std::uint32_t rank) const;
     [[nodiscard]] bool device_resident(PageId) const;
     [[nodiscard]] bool host_resident(PageId) const;
     [[nodiscard]] bool device_covers(PageId, std::uint32_t columns) const;
@@ -391,6 +398,7 @@ private:
     std::uint32_t occupied_        = 0;
     std::uint32_t reserved_        = 0;
     std::uint32_t next_generation_ = 1;
+    std::uint64_t residency_revision_ = 0;
 };
 
 } // namespace ninfer::models::context

@@ -1,6 +1,6 @@
 {
   "against": "upstream/dev",
-  "recorded": "2026-12-02",
+  "recorded": "2026-12-07",
   "note": "Every upstream-owned path the port diverges from, and why. Filed by review. check_port_delta.py --check fails when a path is added here without a commit recording it, and equally when an entry no longer diverges -- a stale entry is worse than none, because it hides the next real change under an expected one.",
   "paths": {
     ".codex/hooks.json": {
@@ -249,12 +249,6 @@
       "disposition": "windows",
       "review": "product",
       "reason": "Points to docs/performance/lanes.md and tools/release/profiles.py as the single source for the port's eight shipped launcher profiles."
-    },
-    "docs/performance/methodology.md": {
-      "status": "M",
-      "disposition": "unknown",
-      "review": "product",
-      "reason": "Removes duplicate DSpark K=7 table row left in upstream methodology.md."
     },
     "docs/performance/qwen3.6-27b.md": {
       "status": "D",
@@ -637,12 +631,6 @@
       "review": "windows",
       "reason": "Lifts local ReclaimHistory/ReclaimPageOwners structs and kReclaimNone constant to namespace detail for MSVC 14.51 std::vector::resize compatibility."
     },
-    "src/models/common/dflash/weights.cpp": {
-      "status": "M",
-      "disposition": "unknown",
-      "review": "product",
-      "reason": "Binds dflash2 candidate_selector predecessor/successor codebooks via b.parameter without fixing BF16 so both upstream BF16 codebooks and the port's NVFP4 codebooks load and dispatch by weight qtype."
-    },
     "src/models/common/moe/offload/resources.h": {
       "status": "M",
       "disposition": "unknown",
@@ -660,6 +648,12 @@
       "disposition": "unknown",
       "review": "product",
       "reason": "The frontier ledger, restored 2026-10-06 after item 16 found the b9114396 merge had taken the port's version of it. encode_rendered_chat built a bare byte_boundaries vector and read it back with a running boundary_index, so the push order and the read order were two independent traversals of the same fields agreeing only by convention; the port replaced that with a FrontierEntry ledger (kind + ordinal + offset) written and read by label. Upstream's own b9114396 change added a SIXTH field to both traversals (rewrite_checkpoint->recovery_offset), which is the pattern the ledger exists to make safe -- a change reaching one side and missing the other mislabels every later frontier silently, and the count check saw only the totals differing. The restoration carries RewriteRecovery as its own BoundaryKind. Verified by ninfer_qwen3_5_frontend_test, ninfer_qwen3_5_prefix_real_test and the full suite."
+    },
+    "src/models/common/qwen/frontend/resources.cpp": {
+      "status": "M",
+      "disposition": "windows",
+      "review": "windows",
+      "reason": "MSVC C++20 operator==/!= ambiguity between nlohmann::json and std::string_view: convert kThinkClose/marker via std::string(...)."
     },
     "src/models/common/qwen/frontend/tool_call_parser.cpp": {
       "status": "M",
@@ -757,37 +751,55 @@
       "review": "product",
       "reason": "The per-layer KV plane geometry is built once by storage_planes(layer_storage, kv_heads) and repeated per layer, instead of the four push_back calls being written out per layer. A deduplication of the same class as ops/common/validation.h and the route catalog, and the same gate protects it."
     },
-    "src/models/qwen4_exp/program/buffers.cpp": {
+    "src/models/qwen4/ple/hash.cpp": {
+      "status": "M",
+      "disposition": "windows",
+      "review": "windows",
+      "reason": "MSVC lacks __uint128_t: uses ninfer::Uint128 from core/uint128.h."
+    },
+    "src/models/qwen4/ple/host/table.cpp": {
+      "status": "M",
+      "disposition": "windows",
+      "review": "windows",
+      "reason": "Guards POSIX <sys/mman.h>/posix_memalign/madvise with _aligned_malloc under _WIN32, and __builtin_prefetch with _mm_prefetch under _MSC_VER."
+    },
+    "src/models/qwen4/ple/host/table.h": {
+      "status": "M",
+      "disposition": "windows",
+      "review": "windows",
+      "reason": "Pairs _aligned_malloc in table.cpp with _aligned_free under _WIN32 in Shard::Free."
+    },
+    "src/models/qwen4/program/buffers.cpp": {
       "status": "M",
       "disposition": "unknown",
       "review": "product",
       "reason": "CodeQL cpp/integer-multiplication-cast-to-long: the expression multiplied in 32 bits and was widened afterwards; it now multiplies in the destination width, so the value cannot narrow before the conversion. No accepted input overflowed (see the commit message and docs/upstream-reports/); this is a local-invariant fix, not a behaviour change. The same draft-index pattern as glm5next frame.cpp; this copy was not in the CodeQL list and is fixed with its sibling."
     },
-    "src/models/qwen4_exp/program/planning.cpp": {
+    "src/models/qwen4/program/planning.cpp": {
       "status": "M",
       "disposition": "unknown",
       "review": "windows",
       "reason": "Widens (o.speculative.draft_tokens + 1) * o.max_concurrency to std::size_t before sizeof(TokenId) multiplication on MSVC."
     },
-    "src/models/qwen4_exp/session/checkpoints.cpp": {
+    "src/models/qwen4/session/checkpoints.cpp": {
       "status": "M",
       "disposition": "unknown",
       "review": "windows",
       "reason": "Uses std::uint32_t pool loop index matching pool_count() width under MSVC conversion warnings."
     },
-    "src/models/qwen4_exp/session/context.cpp": {
+    "src/models/qwen4/session/context.cpp": {
       "status": "M",
       "disposition": "unknown",
       "review": "windows",
       "reason": "Uses std::uint32_t pool loop index matching pool_count() width under MSVC."
     },
-    "src/models/qwen4_exp/session/reclaim.cpp": {
+    "src/models/qwen4/session/reclaim.cpp": {
       "status": "M",
       "disposition": "unknown",
       "review": "windows",
       "reason": "Uses std::uint32_t pool loop index matching pool_count() width under MSVC."
     },
-    "src/models/qwen4_exp/session/session.cpp": {
+    "src/models/qwen4/session/session.cpp": {
       "status": "M",
       "disposition": "unknown",
       "review": "windows",
@@ -850,17 +862,35 @@
       "review": "windows",
       "reason": "MSVC 19.44 C2326 compatibility: static constexpr kernel local variable in lambda launch (carried across upstream move from gated_residual/mix/rtx5090/launch.cu)."
     },
-    "src/ops/gated_residual/mix/fp8/rtx5090/launch.cu": {
-      "status": "M",
-      "disposition": "unknown",
-      "review": "windows",
-      "reason": "Passes common::make_tma_kernel_param(maps) to down_small (MSVC C2719 alignment workaround matching small.cuh) alongside the port's Fp8A8SplitKSchedule rename (fp8_schedule.cuh)."
-    },
-    "src/ops/gated_residual/mix/fp8/rtx5090/small.cuh": {
+    "src/ops/gated_residual/mix/fp8/kernel/encoded_down.cuh": {
       "status": "M",
       "disposition": "windows",
       "review": "windows",
-      "reason": "MSVC cudafe1 compatibility: wraps alignas(128) Fp8TmaDescriptors parameter of down_small in common::TmaKernelParam<Fp8TmaDescriptors> (ops/common/cuda/tma_param.cuh) via maps_param.get() to avoid C2719 while keeping PTX .param .align 128."
+      "reason": "Wraps Fp8TmaDescriptors with common::make_tma_kernel_param(maps) to avoid MSVC C2719 and uses the port's Fp8SplitKPlan name."
+    },
+    "src/ops/gated_residual/mix/fp8/kernel/small.cuh": {
+      "status": "M",
+      "disposition": "windows",
+      "review": "windows",
+      "reason": "Wraps alignas(128) Fp8TmaDescriptors in common::TmaKernelParam<Fp8TmaDescriptors> to avoid MSVC C2719."
+    },
+    "src/ops/gated_residual/mix/fp8/kernel/tma_up.cuh": {
+      "status": "M",
+      "disposition": "windows",
+      "review": "windows",
+      "reason": "Wraps alignas(128) Fp8TmaDescriptors in common::TmaKernelParam<Fp8TmaDescriptors> to avoid MSVC C2719."
+    },
+    "src/ops/gated_residual/mix/fp8/rtx5090/shapes/h2048.cu": {
+      "status": "M",
+      "disposition": "product",
+      "review": "product",
+      "reason": "Uses the port's Fp8A8SplitKSchedule name (fp8_schedule.cuh)."
+    },
+    "src/ops/gated_residual/mix/fp8/rtx5090/shapes/h5120.cu": {
+      "status": "M",
+      "disposition": "product",
+      "review": "product",
+      "reason": "Uses the port's Fp8A8SplitKSchedule name (fp8_schedule.cuh)."
     },
     "src/ops/kv_cache/context_materialize/bf16.cu": {
       "status": "M",
@@ -970,6 +1000,12 @@
       "review": "windows",
       "reason": "Uses static constexpr kernel pointer in launch_fp8_a16_sliced_k_mma for MSVC device-symbol compatibility alongside upstream's split-K launch changes."
     },
+    "src/ops/linear/kernels/fp8/rowwise_routes.cuh": {
+      "status": "M",
+      "disposition": "windows",
+      "review": "windows",
+      "reason": "Indexes the Routes array NTTP instead of range-for for MSVC C++20 compatibility, and calls fp8_split_k_plan."
+    },
     "src/ops/linear/kernels/fp8_block/a16_split_tail.cuh": {
       "status": "M",
       "disposition": "windows",
@@ -1060,6 +1096,18 @@
       "review": "product",
       "reason": "Port feature: follows the port's rename of Fp8A8TmaSplitKSchedule to Fp8A8SplitKSchedule (fp8_schedule.cuh); upstream's new RTX 5090 FP8 shape caller migrated to Fp8A8SplitKSchedule."
     },
+    "src/ops/linear/projection/fp8/rtx5090/shapes/n2048_k2048.cu": {
+      "status": "M",
+      "disposition": "product",
+      "review": "product",
+      "reason": "Uses the port's Fp8A8SplitKSchedule name (fp8_schedule.cuh)."
+    },
+    "src/ops/linear/projection/fp8/rtx5090/shapes/n2048_k4096.cu": {
+      "status": "M",
+      "disposition": "product",
+      "review": "product",
+      "reason": "Uses the port's Fp8A8SplitKSchedule name (fp8_schedule.cuh)."
+    },
     "src/ops/linear/projection/fp8/rtx5090/shapes/n5120_k5120.cu": {
       "status": "M",
       "disposition": "unknown",
@@ -1128,6 +1176,12 @@
       "reason": "declares kNvfp4SplitN6144K5120 beside upstream's split linear shapes.",
       "evidence": "cpp-cuda-review + suite op tests covering NVFP4 split DFlash2 projection (nvfp4/shapes/n6144_k5120)."
     },
+    "src/ops/linear/split/fp8/rtx5090/shapes/n1152_k2048.cu": {
+      "status": "M",
+      "disposition": "product",
+      "review": "product",
+      "reason": "Uses the port's Fp8A8SplitKSchedule name (fp8_schedule.cuh)."
+    },
     "src/ops/linear/split/fp8/rtx5090/shapes/n14976_k5120.cu": {
       "status": "M",
       "disposition": "unknown",
@@ -1140,6 +1194,12 @@
       "review": "product",
       "reason": "Port feature: follows the port's rename of Fp8A8TmaSplitKSchedule to Fp8A8SplitKSchedule (fp8_schedule.cuh); upstream's new RTX 5090 FP8 split caller migrated to Fp8A8SplitKSchedule."
     },
+    "src/ops/linear/split/fp8/rtx5090/shapes/n9856_k2048.cu": {
+      "status": "M",
+      "disposition": "product",
+      "review": "product",
+      "reason": "Uses the port's Fp8A8SplitKSchedule name (fp8_schedule.cuh)."
+    },
     "src/ops/linear/split/fp8/shapes/n14336_k5120/a8.cu": {
       "status": "M",
       "disposition": "windows",
@@ -1151,6 +1211,12 @@
       "disposition": "unknown",
       "review": "product",
       "reason": "Ungates TMA ladder and MidBulk split-K partials buffer at >192 tokens on Windows RTX 5090 (docs/maintainer/fp8-ungated-bands.md)."
+    },
+    "src/ops/linear/split/q8/shapes/n2560_k2048.cu": {
+      "status": "M",
+      "disposition": "windows",
+      "review": "windows",
+      "reason": "Supplies explicit Output template argument to Q8A16OutputLaunch for MSVC CTAD."
     },
     "src/ops/linear/split/sources.cmake": {
       "status": "M",
@@ -1208,6 +1274,30 @@
       "review": "windows",
       "reason": "MSVC x64 host-pass TMA parameter compatibility: gives grouped_tma::Maps alignas(128) and passes it via common::TmaKernelParam<Maps> so PTX emits .param .align 128."
     },
+    "src/ops/moe/kernels/cuda/block_scaled/nvfp4/rtx5090/h2048_decode.cuh": {
+      "status": "M",
+      "disposition": "windows",
+      "review": "windows",
+      "reason": "Explicit dim3(grid) conversion to avoid MSVC C2397 narrowing inside braced LaunchConfig."
+    },
+    "src/ops/moe/kernels/cuda/block_scaled/nvfp4/rtx5090/h2048_i512_e256_k8.cu": {
+      "status": "M",
+      "disposition": "windows",
+      "review": "windows",
+      "reason": "Explicit dim3(grid) conversion to avoid MSVC C2397 narrowing inside braced LaunchConfig."
+    },
+    "src/ops/moe/kernels/cuda/block_scaled/nvfp4/rtx5090/h2048_shared.cu": {
+      "status": "M",
+      "disposition": "windows",
+      "review": "windows",
+      "reason": "Explicit dim3(...) conversions for MSVC C2397 narrowing and explicit lambda template parameters for MSVC generic lambda captures."
+    },
+    "src/ops/moe/kernels/cuda/block_scaled/nvfp4/tma.cuh": {
+      "status": "M",
+      "disposition": "windows",
+      "review": "windows",
+      "reason": "Wraps alignas(128) Maps in common::TmaKernelParam<Maps> to avoid MSVC C2719."
+    },
     "src/ops/moe/routed_swiglu/cpu/nvfp4/shapes/h2560_i640_e512_k10/dispatch.cpp": {
       "status": "M",
       "disposition": "unknown",
@@ -1220,12 +1310,6 @@
       "review": "windows",
       "reason": "Applies the per-variant ISA split with /arch:AVX2 and /arch:AVX512 under MSVC, and keeps upstream's -m flags for the GCC/Clang build. Measured: cl.exe accepts -mavx2/-mavx512f without a word, where an option it does not know is reported (D9002 for /arch:AVX512FP16), so upstream's flags alone leave the AVX2 and AVX-512 objects on MSVC's default codegen. Safe to compile per variant because select_isa() only reaches a variant after a CPUID check reports its features. NOT MEASURED for performance: this makes upstream's intent take effect, and the throughput effect on this card is unmeasured.",
       "evidence": "a native-Windows port fix, not independently reviewed; evidence is the build in build-test, the MoE CPU tests and the runtime CPUID dispatch in dispatch.cpp. Performance on this card is unmeasured."
-    },
-    "src/ops/moe/routed_swiglu/cuda/nvfp4/rtx5090/softcap_tma.cu": {
-      "status": "M",
-      "disposition": "windows",
-      "review": "windows",
-      "reason": "Passes alignas(128) Maps via common::TmaKernelParam<Maps> so MSVC/nvcc avoids error C2719 on __grid_constant__ kernel parameters."
     },
     "src/ops/moe/swiglu/dgx_spark/fp8_block_shared.cu": {
       "status": "M",
@@ -1268,16 +1352,9 @@
     },
     "src/ops/sampling/candidate_path/launch.cu": {
       "status": "M",
-      "disposition": "unknown",
+      "disposition": "product",
       "review": "product",
-      "reason": "Part of the candidate selector's NVFP4 codebook support and its mixed-format guard. The guard's comment records the measurement: each codebook was validated on its own and the route is chosen from the predecessor alone, so an NVFP4 predecessor with a BF16 successor reached the NVFP4 kernel holding the successor's null scales pointer -- an illegal access 0x38AC into unmapped memory that aborts the process rather than failing the request, and the reverse reads packed E2M1 as bf16 and returns wrong drafts. Both codebooks come from one artifact in production, so requiring them to agree closes the hole at no cost. Blast radius: 4 callers including draft.cpp's propose_dflash2_batch; tests/ops/sampling/candidate_selector.cpp covers it."
-    },
-    "src/ops/sampling/candidate_path/launch.h": {
-      "status": "M",
-      "disposition": "unknown",
-      "review": "product",
-      "reason": "the same Weight-based codebooks on the launch entry.",
-      "evidence": "cpp-cuda-review + c-review Detect (21 units across these six files). Verified: one workspace allocation serves both routes, aliasing checked against the seven live tensors, both packed codebook payloads and the configs; SelectorWorkspace has one member so the alias loop is complete; the NVFP4 route's divisors are read where the scales decode. Findings: the transposed codebook shape in the public header and bench/README (fixed), and unchecked token ids indexing the codebooks, which the header declares trusted from linear_topk (documented boundary, with a device-side clamp named as the belt). Unattributed: whether the four implementations of the K16M128x4 convention could share one wrong convention, and behaviour on non-finite unary_scores."
+      "reason": "Delegates draw_rank to draw.cuh so BF16/Q8 and NVFP4 routes share the isfinite(mass) fallback for degenerate scores (verified by ninfer_sampling_test candidate_selector/degenerate_scores)."
     },
     "src/ops/sampling/candidate_path/plan.h": {
       "status": "M",
@@ -1755,35 +1832,41 @@
       "review": "windows",
       "reason": "Links psapi on MSVC for GetProcessMemoryInfo in loading_real_test and registers ninfer_qwen3_5_issue5_race_test in ninfer_qwen3_5_real_tests (RUN_SERIAL)."
     },
-    "tests/models/qwen4_exp/ple/disk/test_prepare.py": {
+    "tests/models/qwen4/ple/disk/test_prepare.py": {
       "status": "M",
       "disposition": "unknown",
       "review": "windows",
       "reason": "Passes explicit check=False to subprocess.run in test_prepare.py for ruff/tooling compliance on Windows."
     },
-    "tests/models/qwen4_exp/ple/disk/test_table.cpp": {
+    "tests/models/qwen4/ple/disk/test_table.cpp": {
       "status": "M",
       "disposition": "windows",
       "review": "windows",
       "reason": "Sets stdout/stdin to _O_BINARY under _WIN32 so binary table records are not corrupted by CRLF translation."
     },
-    "tests/models/qwen4_exp/ple/disk/test_table.py": {
+    "tests/models/qwen4/ple/disk/test_table.py": {
       "status": "M",
       "disposition": "unknown",
       "review": "windows",
       "reason": "Passes explicit check=False to subprocess.run in test_table.py."
     },
-    "tests/models/qwen4_exp/test_loading_real.cpp": {
+    "tests/models/qwen4/test_family_loading.py": {
+      "status": "M",
+      "disposition": "product",
+      "review": "product",
+      "reason": "Adds explicit check=False to subprocess.run for the port's ruff PLW1510 rule."
+    },
+    "tests/models/qwen4/test_loading_real.cpp": {
       "status": "M",
       "disposition": "windows",
       "review": "windows",
       "reason": "peak_rss_kib() reads PeakWorkingSetSize through GetProcessMemoryInfo on Windows and getrusage elsewhere, so the diagnostic line keeps its field and unit on both. sys/resource.h has no MSVC equivalent and is now included only off _WIN32. Same helper as tests/models/qwen3_5/test_loading_real.cpp."
     },
-    "tests/models/qwen4_exp/tests.cmake": {
+    "tests/models/qwen4/tests.cmake": {
       "status": "M",
       "disposition": "windows",
       "review": "windows",
-      "reason": "Excludes Unix-only ninfer_ple_disk_prepare_test on MSVC and links psapi on WIN32 for GetProcessMemoryInfo peak-RSS reporting."
+      "reason": "Excludes ELF-interpose ninfer_ple_disk_prepare_test on MSVC and links psapi on WIN32 for GetProcessMemoryInfo in peak_rss_kib()."
     },
     "tests/ops/indexing/gather_rows.cpp": {
       "status": "M",
@@ -2306,12 +2389,11 @@
       "review": "product",
       "reason": "The _fixed helper gained a `required` flag so the draft config must state is_causal. Recorded 2026-10-08: DFlash v1's published config omits the key, our converter's check only raised when it was present, and the runtime never reads it -- so a converted v1 drafter silently got a uniformly non-causal block. The runtime applies one causality to the whole draft stack, so a config that omits the key leaves the converter assuming a uniformity it cannot verify, and a config this layer cannot represent is refused rather than converted. Both directions are pinned."
     },
-    "tools/convert/qwen4_exp.py": {
+    "tools/convert/qwen4.py": {
       "status": "M",
-      "disposition": "unknown",
+      "disposition": "product",
       "review": "product",
-      "reason": "upstream's own dead import, removed for the port's ruff gate: `SafetensorsSource` is imported at line 13 and appears nowhere else in the file -- in upstream's copy either, checked with git show upstream/dev:tools/convert/qwen4_exp.py rather than assumed, because an unused import in a merged file is also the fingerprint of a dropped hunk (that is exactly how a test this merge lost from tests/convert/test_sources.py was found). `ruff check tools tests` lints this tree's tools and upstream does not run it. No behaviour changes: the import was unused.",
-      "evidence": "a converter recipe, not independently reviewed; evidence is the build in both trees, the affected tests and the gate chain -- pytest tests/convert"
+      "reason": "Removes unused SafetensorsSource import for the port's ruff check tools tests gate."
     },
     "tools/convert/qwen_resources.py": {
       "status": "M",

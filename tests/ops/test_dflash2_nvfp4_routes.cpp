@@ -242,7 +242,7 @@ int verify_dynamic_conv(const PackedWeight& kernel_projection, const PackedWeigh
     GuardedDeviceBuffer residual_out_device(columns * kHidden * sizeof(std::uint16_t));
     residual_out_device.fill(0);
     const std::size_t add_bytes = ops::linear_dynamic_grouped_conv_add_workspace_capacity_bytes(
-        input_rows, width, width, batch, batch);
+        kHidden, input_rows, width, width, batch, batch);
     GuardedDeviceBuffer add_scratch(std::max<std::size_t>(add_bytes, 1));
     MemoryArena add_workspace(add_scratch.span());
     Tensor input_tensor(input_device.span(), DType::BF16, {input_rows, width, batch});

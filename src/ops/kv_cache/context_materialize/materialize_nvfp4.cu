@@ -22,6 +22,7 @@ using namespace common;
 using namespace context_kv;
 
 constexpr int kHidden = 5120;
+constexpr int kRows   = 1024;
 
 // The port's own staging swizzle, from the pre-merge tree's
 // src/ops/context_kv_materialize/context_kv_common.cuh:35 (`swizzle_128`, removed by this merge --
@@ -374,10 +375,15 @@ void context_kv_materialize_nvfp4_launch(
                                 envelope.max_count, stream);
 }
 
-ContextKVMaterializeImplementation select_context_kv_materialize_nvfp4(std::int32_t columns) {
+ContextKVMaterializeSchedule nvfp4_context_kv_materialize_schedule() {
     // The port's contract, restored: the fused route needs no key scratch, every other route runs
     // the key-post pass and does.
-    return {context_kv_materialize_nvfp4_launch, route_for(columns) != Route::Fused64};
+    static constexpr std::array kSchedule{
+        ContextKVMaterializeImplementation{96, context_kv_materialize_nvfp4_launch, true},
+        ContextKVMaterializeImplementation{256, context_kv_materialize_nvfp4_launch, false},
+        ContextKVMaterializeImplementation{INT32_MAX, context_kv_materialize_nvfp4_launch, true},
+    };
+    return kSchedule;
 }
 
 } // namespace ninfer::ops::detail

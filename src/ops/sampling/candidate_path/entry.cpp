@@ -7,142 +7,148 @@
 #include <cstdint>
 #include <stdexcept>
 #include <string>
+#include <type_traits>
 
 namespace ninfer::ops {
 namespace {
-constexpr std::int32_t kRank              = 256;
 constexpr std::int32_t kNvfp4CodebookRows = 248320;
 constexpr const char* kOp                 = "candidate_selector_path";
 
-void require_codebook(const Weight& codebook, std::int32_t expected_rows, Device device,
-                      const char* label) {
-    if (codebook.device != device) {
-        throw std::invalid_argument(std::string(kOp) + ": wrong device for " + label);
-    }
+namespace operand = common::operand;
+using candidate_path_detail::CodebookPlanes;
+using candidate_path_detail::kCodebookGroup;
+using candidate_path_detail::kCodebookGroups;
+using candidate_path_detail::kCodebookRank;
+
+struct ValidatedCodebook {
+    CodebookPlanes planes;
+    operand::Range data, scales;
+    QType type;
+    int rows;
+};
+
+[[maybe_unused]] ValidatedCodebook validate_codebook(const Tensor& codebook, const char* name,
+                                                     Device device) {
+    const int rows = codebook.ne[1];
+    if (rows < 1) throw std::invalid_argument("candidate_selector_path: empty codebook");
+    operand::tensor(codebook, DType::BF16, {kCodebookRank, rows}, 16, kOp, name, device);
+    return {{codebook.data, nullptr}, operand::range(codebook, kOp), {}, QType::BF16, rows};
+}
+
+ValidatedCodebook validate_codebook(const Weight& codebook, const char* name, Device device) {
+    operand::device(codebook.device, device, kOp, name);
+    const int rows = codebook.n;
     if (codebook.qtype == QType::NVFP4) {
-        if (codebook.n != kNvfp4CodebookRows || codebook.n != expected_rows ||
-            codebook.k != kRank) {
-            throw std::invalid_argument(std::string(kOp) + ": invalid " + label);
-        }
+        if (rows != kNvfp4CodebookRows || codebook.k != kCodebookRank)
+            throw std::invalid_argument(std::string(kOp) + ": invalid " + name);
         (void)common::validate_nvfp4_weight(codebook, kOp);
-        return;
+        const auto elements = static_cast<std::size_t>(rows) * kCodebookRank;
+        return {{codebook.qdata, codebook.scales},
+                operand::range(codebook.qdata, elements / 2, kOp),
+                operand::range(codebook.scales, elements / 16, kOp),
+                QType::NVFP4,
+                rows};
     }
-    const std::uint64_t payload_bytes =
-        expected_rows > 0 ? static_cast<std::uint64_t>(expected_rows) * kRank * sizeof(std::uint16_t)
-                          : 0ULL;
-    if (codebook.qtype != QType::BF16 || codebook.layout != QuantLayout::Contiguous ||
-        codebook.ndim != 2 || expected_rows <= 0 || codebook.n != expected_rows ||
-        codebook.k != kRank || codebook.shape[0] != expected_rows || codebook.shape[1] != kRank ||
-        codebook.padded_shape[0] != expected_rows || codebook.padded_shape[1] != kRank ||
-        codebook.payload_bytes < payload_bytes || codebook.qhigh != nullptr ||
-        codebook.high_plane_bytes != 0 || !common::operand::aligned(codebook.qdata, 16)) {
-        throw std::invalid_argument(std::string(kOp) + ": invalid " + label);
+    const bool q8   = codebook.qtype == QType::Q8_G32_FP16;
+    const bool bf16 = codebook.qtype == QType::BF16;
+    const bool valid_layout =
+        (bf16 && codebook.layout == QuantLayout::Contiguous) ||
+        (q8 && codebook.layout == QuantLayout::RowSplit && codebook.group == kCodebookGroup &&
+         codebook.group_size == kCodebookGroup && codebook.scale_dtype == DType::FP16 &&
+         operand::aligned(codebook.scales, 4));
+    if (!valid_layout || rows < 1 || codebook.k != kCodebookRank || codebook.ndim != 2 ||
+        codebook.shape[0] != rows || codebook.shape[1] != kCodebookRank ||
+        codebook.padded_shape[0] != rows || codebook.padded_shape[1] != kCodebookRank ||
+        codebook.qhigh || !operand::aligned(codebook.qdata, 16)) {
+        throw std::invalid_argument(std::string(kOp) + ": invalid " + name);
     }
+    const auto data_bytes = operand::bytes(rows, kCodebookRank * (q8 ? 1 : 2), kOp);
+    const auto scales =
+        q8 ? operand::range(codebook.scales, operand::bytes(rows, kCodebookGroups * 2, kOp), kOp)
+           : operand::Range{};
+    return {{codebook.qdata, q8 ? codebook.scales : nullptr},
+            operand::range(codebook.qdata, data_bytes, kOp),
+            scales,
+            codebook.qtype,
+            rows};
 }
 
-void validate_common(int steps, int batch, const Tensor& hidden, const Tensor& anchors,
-                     const Weight& predecessor, const Weight& successor, int token_domain,
-                     const Tensor& positions, const SamplingConfig* configs, const Tensor& drafts,
-                     const Tensor& q, const Tensor& live_rows, MemoryArena& workspace,
-                     CudaExecutionView execution) {
-    if (steps < 1 || steps > 15 || batch < 1 || std::int64_t(steps) * batch > INT_MAX)
-        throw std::invalid_argument("candidate_selector_path: invalid K/B geometry");
-    if (workspace.device() != execution.device())
-        throw std::invalid_argument("candidate_selector_path: workspace belongs to another device");
-    const std::int32_t rows = predecessor.n;
-    require_codebook(predecessor, rows, execution.device(), "predecessor codebook");
-    require_codebook(successor, rows, execution.device(), "successor codebook");
-    // Both codebooks are dispatched together from predecessor.qtype.
-    if (predecessor.qtype != successor.qtype) {
-        throw std::invalid_argument("candidate_selector_path: codebook formats must match");
-    }
-    if (token_domain < 1 || token_domain > rows)
-        throw std::invalid_argument("candidate_selector_path: invalid token domain");
-    const auto tensor = [&](const Tensor& t, DType type, std::initializer_list<int> shape,
-                            const char* name, std::size_t alignment = 16) {
-        common::operand::tensor(t, type, shape, alignment, kOp, name, execution.device());
-    };
-    tensor(hidden, DType::BF16, {256, steps, batch}, "projected hidden");
-    tensor(anchors, DType::I32, {batch}, "anchors", alignof(std::int32_t));
-    tensor(positions, DType::I32, {batch}, "positions", alignof(std::int32_t));
-    tensor(drafts, DType::I32, {steps, batch}, "drafts", alignof(std::int32_t));
-    tensor(q, DType::FP32, {16, steps, batch}, "proposal q");
-    if (live_rows.data)
-        common::operand::tensor(live_rows, DType::I32, {batch}, 4, kOp, "live rows",
-                                execution.device());
-    if (!common::operand::aligned(configs, alignof(SamplingConfig)))
-        throw std::invalid_argument("candidate_selector_path: invalid configs");
-}
-
+template <class Codebook>
 void execute(CandidateSelectorInput input, const Tensor& ids, const Tensor& unary,
              const Tensor& keys, const Tensor& hidden, const Tensor& anchors,
-             const Weight& predecessor, const Weight& successor, int token_domain,
+             const Codebook& predecessor, const Codebook& successor, int token_domain,
              const Tensor& positions, const SamplingConfig* configs, Tensor& drafts, Tensor& q,
              const Tensor& confidence, const Tensor& live_rows, MemoryArena& workspace,
              CudaExecutionView execution) {
     const int steps = ids.ne[1], batch = ids.ne[2];
-    validate_common(steps, batch, hidden, anchors, predecessor, successor, token_domain, positions,
-                    configs, drafts, q, live_rows, workspace, execution);
-    if (input == CandidateSelectorInput::GatheredKeys && predecessor.qtype == QType::NVFP4) {
+    if (steps < 1 || steps > 15 || batch < 1 || std::int64_t(steps) * batch > INT_MAX)
+        throw std::invalid_argument("candidate_selector_path: invalid K/B geometry");
+    if (workspace.device() != execution.device())
+        throw std::invalid_argument("candidate_selector_path: workspace belongs to another device");
+    const auto pred = validate_codebook(predecessor, "predecessor codebook", execution.device());
+    const auto succ = validate_codebook(successor, "successor codebook", execution.device());
+    if (pred.type != succ.type || pred.rows != succ.rows)
+        throw std::invalid_argument(
+            "candidate_selector_path: codebook types and row counts must match");
+    if (input == CandidateSelectorInput::GatheredKeys && pred.type == QType::NVFP4)
         throw std::invalid_argument(
             "candidate_selector_path: NVFP4 codebooks require explicit candidate IDs");
-    }
-    common::operand::tensor(ids, DType::I32, {16, steps, batch}, 16, kOp, "candidate IDs",
-                            execution.device());
-    if (input == CandidateSelectorInput::Candidates)
-        common::operand::tensor(unary, DType::FP32, {16, steps, batch}, 16, kOp, "unary scores",
-                                execution.device());
-    else
-        common::operand::tensor(keys, DType::I64, {16, steps, batch, 2}, 8, kOp, "gathered keys",
-                                execution.device());
-    const auto check_ranges = [&](std::span<const common::operand::Range> ranges) {
-        common::operand::disjoint(ranges, kOp);
-        if (confidence.data) {
-            common::operand::tensor(confidence, DType::FP32, {steps, batch}, 4, kOp, "confidence",
-                                    execution.device());
-            const auto output = common::operand::range(confidence, kOp);
-            for (const auto range : ranges) common::operand::disjoint(output, range, kOp);
-            if (live_rows.data)
-                common::operand::disjoint(output, common::operand::range(live_rows, kOp), kOp);
-        }
-        if (live_rows.data) {
-            const auto live_range = common::operand::range(live_rows, kOp);
-            for (const auto range : ranges) common::operand::disjoint(range, live_range, kOp);
-        }
+    if (token_domain < 1 || token_domain > pred.rows)
+        throw std::invalid_argument("candidate_selector_path: invalid token domain");
+
+    const auto tensor = [&](const Tensor& t, DType type, std::initializer_list<int> shape,
+                            const char* name, std::size_t alignment = 16) {
+        operand::tensor(t, type, shape, alignment, kOp, name, execution.device());
     };
-    if (predecessor.qtype == QType::NVFP4) {
-        const auto elements = static_cast<std::size_t>(predecessor.n) * kRank;
-        const std::array ranges{
-            common::operand::range(ids, kOp),
-            common::operand::range(unary, kOp),
-            common::operand::range(hidden, kOp),
-            common::operand::range(anchors, kOp),
-            common::operand::range(predecessor.qdata, elements / 2, kOp),
-            common::operand::range(predecessor.scales, elements / 16, kOp),
-            common::operand::range(successor.qdata, elements / 2, kOp),
-            common::operand::range(successor.scales, elements / 16, kOp),
-            common::operand::range(positions, kOp),
-            common::operand::range(drafts, kOp),
-            common::operand::range(q, kOp),
-            common::operand::range(configs, batch * sizeof(SamplingConfig), kOp)};
-        check_ranges(ranges);
-    } else {
-        const std::array ranges{
-            common::operand::range(ids, kOp),
-            common::operand::range(input == CandidateSelectorInput::Candidates ? unary : keys, kOp),
-            common::operand::range(hidden, kOp),
-            common::operand::range(anchors, kOp),
-            common::operand::range(predecessor.qdata, predecessor.payload_bytes, kOp),
-            common::operand::range(successor.qdata, successor.payload_bytes, kOp),
-            common::operand::range(positions, kOp),
-            common::operand::range(drafts, kOp),
-            common::operand::range(q, kOp),
-            common::operand::range(configs, batch * sizeof(SamplingConfig), kOp)};
-        check_ranges(ranges);
+    tensor(hidden, DType::BF16, {kCodebookRank, steps, batch}, "projected hidden");
+    tensor(anchors, DType::I32, {batch}, "anchors", alignof(std::int32_t));
+    tensor(positions, DType::I32, {batch}, "positions", alignof(std::int32_t));
+    tensor(drafts, DType::I32, {steps, batch}, "drafts", alignof(std::int32_t));
+    tensor(q, DType::FP32, {16, steps, batch}, "proposal q");
+    tensor(ids, DType::I32, {16, steps, batch}, "candidate IDs");
+    if (input == CandidateSelectorInput::Candidates)
+        tensor(unary, DType::FP32, {16, steps, batch}, "unary scores");
+    else
+        tensor(keys, DType::I64, {16, steps, batch, 2}, "gathered keys", 8);
+    if (!operand::aligned(configs, alignof(SamplingConfig)))
+        throw std::invalid_argument("candidate_selector_path: invalid configs");
+
+    std::array<operand::Range, 14> ranges;
+    auto next = ranges.begin();
+    *next++   = operand::range(ids, kOp);
+    *next++   = operand::range(input == CandidateSelectorInput::Candidates ? unary : keys, kOp);
+    *next++   = operand::range(hidden, kOp);
+    *next++   = operand::range(anchors, kOp);
+    *next++   = pred.data;
+    *next++   = succ.data;
+    *next++   = operand::range(positions, kOp);
+    *next++   = operand::range(drafts, kOp);
+    *next++   = operand::range(q, kOp);
+    *next++   = operand::range(configs, batch * sizeof(SamplingConfig), kOp);
+    if (pred.type == QType::Q8_G32_FP16 || pred.type == QType::NVFP4) {
+        *next++ = pred.scales;
+        *next++ = succ.scales;
+    }
+    if (confidence.data) {
+        tensor(confidence, DType::FP32, {steps, batch}, "confidence", alignof(float));
+        *next++ = operand::range(confidence, kOp);
+    }
+    if (live_rows.data) {
+        tensor(live_rows, DType::I32, {batch}, "live rows", alignof(std::int32_t));
+        *next++ = operand::range(live_rows, kOp);
+    }
+    const std::span<const operand::Range> operands(ranges.begin(), next);
+    operand::disjoint(operands, kOp);
+    const Weight* pred_weight = nullptr;
+    const Weight* succ_weight = nullptr;
+    if constexpr (std::is_same_v<Codebook, Weight>) {
+        pred_weight = &predecessor;
+        succ_weight = &successor;
     }
     candidate_path_detail::execute_candidate_path(
-        input, ids, unary, keys, hidden, anchors, predecessor, successor, positions, configs,
-        drafts, q, confidence, live_rows, workspace, execution.stream());
+        input, ids, unary, keys, hidden, anchors, {pred.type, pred.planes, succ.planes},
+        pred_weight, succ_weight, positions, configs, drafts, q, confidence, live_rows, operands,
+        workspace, execution.stream());
 }
 } // namespace
 

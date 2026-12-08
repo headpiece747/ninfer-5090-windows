@@ -3,8 +3,8 @@
 #include "distributed/communication/preparation.h"
 #include "distributed/communication/selection.h"
 #include "models/common/qwen/vision/control.h"
-#include "models/qwen4_exp/wire.h"
-#include "models/qwen4_exp/parallel/wire.h"
+#include "models/qwen4/wire.h"
+#include "models/qwen4/parallel/wire.h"
 #include "models/glm5next/parallel/wire.h"
 #include "runtime/executor/protocol.h"
 #include "runtime/executor/preparation.h"
@@ -21,7 +21,7 @@ namespace {
 using namespace ninfer;
 namespace dist = distributed;
 namespace wire = distributed::wire;
-namespace q    = models::qwen4_exp;
+namespace q    = models::qwen4;
 namespace ctx  = models::context;
 
 void require(bool value, const char* message) {
@@ -296,7 +296,8 @@ void topology_identity() {
 void model_preparation() {
     namespace glm = models::glm5next;
     runtime::RankPreparationReport report;
-    report.capacity.plan.reference  = {1048576, 2, 9ULL << 30};
+    report.capacity.plan.records    = {{65536, 256}, {32768, 256}, {4096, 256}};
+    report.capacity.plan.reference  = {1048576, 2, {{{0}, 2}, {{1}, 2}, {{2}, 16385}}};
     report.capacity.available_bytes = 30ULL << 30;
     wire::Encoder capacity_out;
     runtime::encode_preparation_report(capacity_out, report);
@@ -304,7 +305,8 @@ void model_preparation() {
     wire::Decoder capacity_in(capacity_bytes);
     const auto reported = runtime::decode_preparation_report(capacity_in);
     capacity_in.finish();
-    require(reported.capacity.plan.reference == report.capacity.plan.reference &&
+    require(reported.capacity.plan.records == report.capacity.plan.records &&
+                reported.capacity.plan.reference == report.capacity.plan.reference &&
                 reported.capacity.available_bytes == report.capacity.available_bytes,
             "preparation report lost the model's capacity reference");
 

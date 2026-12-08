@@ -376,7 +376,7 @@ Each is a rule, not a story. The parenthetical is the failure that produced it.
     returns `gated` and `private` directly, and both read `false`.
 53. Read primary sources before reasoning from this tree. Upstream's converter, loader and maintainer
     notes are authoritative; the port is not. Absence from `src/` is not licence to delete an upstream
-    file — `tools/convert/qwen4_exp.py` has zero C++ references and is still upstream's, wired into
+    file — `tools/convert/qwen4.py` has zero C++ references and is still upstream's, wired into
     `__main__.py` and named by `official_recipes.py`.
 54. Verify a claim about a file before asserting it, and scope a negative claim's search. "This layer
     cannot log" came from a grep limited to `context_cache/`; a truncated `Select-Object -First 20` cut

@@ -181,6 +181,9 @@
     },
     "docs/designs/inkling2-model-integration-rtx5090.md": {
       "/home/": "upstream design note referencing the author's Linux model directory; recorded, not a path a reader uses."
+    },
+    "docs/performance/qwen4-35b-a3b.md": {
+      "/home/": "upstream documentation referencing the Linux calibration host layout; recorded, not a path a reader uses."
     }
   }
 }

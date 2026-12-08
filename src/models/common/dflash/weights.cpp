@@ -23,9 +23,6 @@ void bind_dflash2(Bindings& b, Weights& weights, const Config& config, TargetGeo
     weights.selector =
         SelectorWeights{b.parameter("dflash2/candidate_selector/hidden_projection",
                                     {extra.selector_rank, h}, {"dflash2/final_hidden"}),
-                        // Bound without an exact format: artifacts may store BF16 codebooks
-                        // (currently used by all shipped profiles) or NVFP4 ones, and the
-                        // selector dispatches on the resolved weight's qtype.
                         b.parameter("dflash2/candidate_selector/predecessor_codebook",
                                     {target.vocabulary, extra.selector_rank}),
                         b.parameter("dflash2/candidate_selector/successor_codebook",

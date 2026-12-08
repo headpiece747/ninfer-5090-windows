@@ -1,4 +1,4 @@
-#include "fixture.cuh"
+#include "gate_conv_fixture.cuh"
 #include "lookup_fixture.cuh"
 #include "common/roofline.h"
 
@@ -28,10 +28,10 @@ int main(int argc, char** argv) {
             }
         };
         if (options.op == "lookup") {
-            ple::lookup::Table table(options.lookup_shards);
+            ple::lookup::Table table(options.features, options.lookup_shards);
             measurement::Csv csv(
                 options.timing.csv_out,
-                "placement,table_bytes,selected_rows,unique_rows,encoded_row_bytes,"
+                "features,placement,table_bytes,selected_rows,unique_rows,encoded_row_bytes,"
                 "logical_bytes,logical_gb_s,bandwidth_reference_us" +
                     state_column);
             sweep([&](int t, const std::string& tag, auto seq) {
@@ -52,8 +52,8 @@ int main(int argc, char** argv) {
                         const auto bytes = fixture.logical_bytes();
                         csv.write(
                             row, result, execution, cache,
-                            options.lookup_shards + ',' +
-                                std::to_string(table.pages.size() * ple::lookup::kPageBytes) + ',' +
+                            std::to_string(options.features) + ',' + options.lookup_shards + ',' +
+                                std::to_string(table.pages.size() * table.shard_bytes) + ',' +
                                 std::to_string(fixture.selected_rows) + ',' +
                                 std::to_string(fixture.unique_rows) + ',' +
                                 std::to_string(fixture.lookup_bytes) + ',' + std::to_string(bytes) +
@@ -69,11 +69,11 @@ int main(int argc, char** argv) {
                                  state_column);
         sweep([&](int t, const std::string& tag, auto seq) {
             measurement::Row row;
-            row.op             = options.op;
+            row.op             = options.separate ? options.op + "-separate" : options.op;
             row.format         = "bf16";
             row.tokens         = t;
             row.batch          = seq ? seq->num_seqs() : options.batch;
-            row.conv_channels  = ple::D;
+            row.conv_channels  = options.features * ple::C;
             const bool inplace = seq && options.op == "state-extract"
                                      ? options.state_form == ragged::StateOffsetForm::Alias
                                      : options.inplace;
@@ -86,6 +86,10 @@ int main(int argc, char** argv) {
                             [&](CudaExecutionView cuda) { fixture.launch(cuda); },
                             [&](CudaExecutionView cuda) { fixture.restore(cuda); }, flush,
                             device.execution_view(), options.timing, execution, cache);
+                        if constexpr (requires { fixture.workspace; }) {
+                            row.workspace_bytes = fixture.workspace.capacity();
+                            row.workspace_peak  = fixture.workspace.peak_used();
+                        }
                         const auto bytes = fixture.logical_bytes();
                         csv.write(row, result, execution, cache,
                                       std::to_string(options.offset) + ',' + std::to_string(inplace) +
@@ -106,6 +110,11 @@ int main(int argc, char** argv) {
                     ple::RaggedConvFixture fixture(options, *seq);
                     run(fixture);
                 }
+            } else if (options.op == "gate-conv-norm-record" ||
+                       options.op == "gate-conv-norm-update") {
+                ple::GateConvFixture fixture(options, t);
+                row.valid = ple::csv_list(fixture.counts);
+                run(fixture);
             } else if (options.op == "gate") {
                 ple::GateFixture fixture(options, t);
                 row.valid = ple::csv_list(fixture.counts);

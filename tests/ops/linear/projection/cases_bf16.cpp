@@ -112,6 +112,28 @@ void run_selector_linear(Suite& suite) {
               bf16_fixture(256, 5120, 419U, Comparison::Full, calls));
 }
 
+void run_hidden_projection(Suite& suite) {
+    using namespace ninfer::test::linear;
+    const std::array full{Invocation{1, CallForm::A16Convenience},
+                          Invocation{7},
+                          Invocation{14},
+                          Invocation{28},
+                          Invocation{56},
+                          Invocation{76},
+                          Invocation{77},
+                          Invocation{112, CallForm::Policy, ops::LinearPolicy::A16Only, true},
+                          Invocation{160},
+                          Invocation{161}};
+    add_shape(suite, QType::BF16, ActivationRecipe::TokenBlocks, make_bf16_weight,
+              bf16_fixture(256, 2048, 421U, Comparison::Full, full));
+
+    const std::array large{Invocation{640},  Invocation{641},  Invocation{1024}, Invocation{1025},
+                           Invocation{1280}, Invocation{1281}, Invocation{2048}, Invocation{4097}};
+    add_shape(suite, QType::BF16, ActivationRecipe::TokenBlocks, make_bf16_weight,
+              bf16_fixture(256, 2048, 421U, Comparison::Sampled, large));
+    add_workspace_cases(suite, QType::BF16, 256, 2048, 4097);
+}
+
 enum class ColumnDomain { Text, RawPatch, Merger };
 
 struct Geometry {
@@ -647,6 +669,7 @@ void run_bf16(Suite& suite) {
         run_bf16_projection(suite, shape.n, shape.k, shape.seed);
     }
     { run_selector_linear(suite); }
+    run_hidden_projection(suite);
     for (const auto& shape : kNewGeometries) { run_new_bf16_geometry(suite, shape); }
 #if NINFER_TARGET_RTX5090
     run_inkling_bf16_projection(suite, 3072, 1024,
@@ -678,6 +701,8 @@ void run_bf16(Suite& suite) {
     run_inkling_bf16_projection(suite, 2304, 3072,
                                 {1, 8, 16, 24, 64, 72, 128, 192, 256, 384, 576, 768, 1152, 1280});
     run_inkling_bf16_projection(suite, 200064, 2304, {1, 8, 16, 32, 64, 128, 640});
+    run_inkling_bf16_projection(suite, 10240, 2048,
+                                {1, 16, 32, 64, 96, 128, 160, 192, 256, 288, 320});
     run_inkling_bf16_projection(
         suite, 2304, 9216,
         {1, 16, 32, 64, 72, 80, 96, 192, 256, 384, 576, 768, 1152, 1280, 1728, 3072});
@@ -692,6 +717,7 @@ void run_bf16(Suite& suite) {
                                 {1, 24, 48, 64, 128, 192, 256, 320, 448, 576, 896, 1152, 2632});
 #endif
 #if NINFER_TARGET_SPARK
+    run_bf16_projection(suite, 10240, 2048, 433U);
     run_dflash_bf16_projections(suite);
     run_bf16_extensions(suite);
 #endif

@@ -10,9 +10,19 @@
       "shared_stable_prefix": "named as history or as another project's symbol: the retired vocabulary is called retired in the same sentence, the deleted tests and the upstream issue's identifiers are cited from the tracker, and the artifact name is the superseded build this file records as withdrawn",
       "value_slot_stride": "named as history in Rule 60 prose; the retired context_kv field was superseded by upstream byte-offset records in epilogue.cuh"
     },
+    "tools/artifact/layouts.py": {
+      "weight_divisor_offset": "upstream's RowPagedGeometry field storing the trailing NF4 weight divisor word offset; codecs/nf4.py reads this field"
+    },
     "tools/bench/check_shared_prefix_reuse.py": {
       "shared_reuse_candidates": "a measurement recorded under the selection counters that existed then, and marked as such in the comment",
       "shared_reuse_key_mismatch": "a measurement recorded under the selection counters that existed then, and marked as such in the comment"
+    },
+    "tools/bench/chunked_context_soak.py": {
+      "device_kv_used_pages": "the tool's own watched counter, read from /metrics as the exact per-cycle Main KV page count that makes its leak check a slope rather than an RSS estimate. The 2026-10-17 merge retired the metric upstream. The tool falls back to '?' rather than failing, so the check degrades silently; recorded here so the loss stays visible.",
+      "device_state_used_slots": "upstream's new tooling references a name the port's C++ tree retired; recorded so the loss stays visible (2026-10-24 merge).",
+      "host_context_capacity_bytes": "upstream's new tooling references a name the port's C++ tree retired; recorded so the loss stays visible (2026-10-24 merge).",
+      "host_context_peak_bytes": "upstream's new tooling references a name the port's C++ tree retired; recorded so the loss stays visible (2026-10-24 merge).",
+      "host_context_used_bytes": "upstream's new tooling references a name the port's C++ tree retired; recorded so the loss stays visible (2026-10-24 merge)."
     },
     "tools/bench/lane_fingerprint.py": {
       "run_level_pct": "the tool's own record key: the per-lane run level it writes into lane_figures.json, recorded because a drift check against the table cannot see that a whole run moved together"
@@ -30,6 +40,9 @@
       "repeated_suffix_characters": "the tool's own result keys and CSV column names",
       "repetitive_suffix_requests": "the tool's own result keys and CSV column names"
     },
+    "tools/bench/probe_prefill_floor.py": {
+      "device_wait_exposed_seconds": "reads historic request log key superseded by observability unification"
+    },
     "tools/bench/repo_fix_eval.py": {
       "bf16_a16_test": "the tool's own step labels and the upstream helper it names",
       "linear_bf16_a16": "the tool's own step labels and the upstream helper it names",
@@ -40,9 +53,6 @@
       "shared_reuse_declined": "the tool's own watched list; the counters it names were retired with the subsystem, and the gate keeps them visible rather than silently correct",
       "shared_reuse_key_mismatch": "the tool's own watched list; the counters it names were retired with the subsystem, and the gate keeps them visible rather than silently correct",
       "shared_stable_prefix": "the tool's own watched list; the counters it names were retired with the subsystem, and the gate keeps them visible rather than silently correct"
-    },
-    "tools/bench/probe_prefill_floor.py": {
-      "device_wait_exposed_seconds": "reads historic request log key superseded by observability unification"
     },
     "tools/bench/run_serve_concurrency.py": {
       "concurrent_http_send": "the tool's own result keys",
@@ -90,6 +100,9 @@
       "speculative_acceptance_stddev": "the tool's own result keys and CSV column names",
       "speculative_tokens_per_round_mean": "the tool's own result keys and CSV column names",
       "speculative_tokens_per_round_stddev": "the tool's own result keys and CSV column names"
+    },
+    "tools/bench/serve_log.py": {
+      "server_start_missing": "upstream's new tooling references a name the port's C++ tree retired; recorded so the loss stays visible (2026-10-24 merge)."
     },
     "tools/bench/ttft/build_fixtures.py": {
       "system_a_frontier": "the tool's own case and comparison labels, which it writes and reads back",
@@ -196,9 +209,6 @@
       "build_qwen3_5": "a function this tool defines and calls itself (its --build dispatch); retired_names.py asks whether a tool names a symbol of THIS tree, and a tool-local helper is not one",
       "build_qwen4_exp": "a function this tool defines and calls itself (its --build dispatch); retired_names.py asks whether a tool names a symbol of THIS tree, and a tool-local helper is not one"
     },
-    "tools/artifact/layouts.py": {
-      "weight_divisor_offset": "upstream's RowPagedGeometry field storing the trailing NF4 weight divisor word offset; codecs/nf4.py reads this field"
-    },
     "tools/convert/calibration.py": {
       "gate_up_projection": "an artifact name in prose",
       "hf_device_map": "an artifact name in prose",
@@ -210,6 +220,18 @@
       "final_logit_softcapping": "a Hugging Face config key of the source checkpoint",
       "input_embedding_scale": "a Hugging Face config key of the source checkpoint",
       "sample_from_anchor": "a Hugging Face config key of the source checkpoint"
+    },
+    "tools/convert/glm5next.py": {
+      "f_a_proj": "upstream's new tooling references a name the port's C++ tree retired; recorded so the loss stays visible (2026-10-24 merge).",
+      "f_b_proj": "upstream's new tooling references a name the port's C++ tree retired; recorded so the loss stays visible (2026-10-24 merge).",
+      "g_a_proj": "upstream's new tooling references a name the port's C++ tree retired; recorded so the loss stays visible (2026-10-24 merge).",
+      "g_b_proj": "upstream's new tooling references a name the port's C++ tree retired; recorded so the loss stays visible (2026-10-24 merge).",
+      "image_end_token_id": "upstream's new tooling references a name the port's C++ tree retired; recorded so the loss stays visible (2026-10-24 merge).",
+      "image_start_token_id": "upstream's new tooling references a name the port's C++ tree retired; recorded so the loss stays visible (2026-10-24 merge).",
+      "image_token_id": "upstream's new tooling references a name the port's C++ tree retired; recorded so the loss stays visible (2026-10-24 merge).",
+      "video_end_token_id": "upstream's new tooling references a name the port's C++ tree retired; recorded so the loss stays visible (2026-10-24 merge).",
+      "video_start_token_id": "upstream's new tooling references a name the port's C++ tree retired; recorded so the loss stays visible (2026-10-24 merge).",
+      "video_token_id": "upstream's new tooling references a name the port's C++ tree retired; recorded so the loss stays visible (2026-10-24 merge)."
     },
     "tools/convert/inkling2.py": {
       "attention_q_input_p": "internal activation-calibration scale prefix constructed per pass (`attention_q_input_p{k}`), not a C++ tree symbol",
@@ -237,7 +259,15 @@
       "preserve_e4m3fn_codes_bf16_block128x128_scales": "a provenance or metadata string the converter writes into the recipe and the artifact (a recipe revision name, a stored-scale algorithm id, an expert divisor key); the name's authority is the artifact convention, not a C++ symbol",
       "head_channel_latent": "upstream's new tooling references a name the port's C++ tree retired; recorded so the loss stays visible (2026-10-24 merge).",
       "latent_index_key_pool_gate_query_a_index_weight": "upstream's new tooling references a name the port's C++ tree retired; recorded so the loss stays visible (2026-10-24 merge).",
-      "tap_then_qkv_channels": "upstream's new tooling references a name the port's C++ tree retired; recorded so the loss stays visible (2026-10-24 merge)."
+      "tap_then_qkv_channels": "upstream's new tooling references a name the port's C++ tree retired; recorded so the loss stays visible (2026-10-24 merge).",
+      "qwen4_moe_v1": "a provenance or metadata string the converter writes into the recipe and the artifact (a recipe revision name); the name's authority is the artifact convention, not a C++ symbol",
+      "key_value_index_key_query_output_gate_index_query": "logical parameter name produced by upstream's qwen4 converter/model binding and consumed across converter/recipe tooling"
+    },
+    "tools/convert/quantization/groupwise.py": {
+      "ninfer_groupwise_mse": "the PyTorch C++/CUDA extension module name compiled at runtime via torch.utils.cpp_extension.load, not a symbol defined in the C++ tree"
+    },
+    "tools/convert/quantization/stored_scale.py": {
+      "ninfer_stored_scale": "the label this codec writes into the artifact's provenance; it names a conversion output, not a symbol in this tree"
     },
     "tools/convert/qwen3_5.py": {
       "deepstack_visual_indexes": "a Hugging Face config key of the source checkpoint",
@@ -254,12 +284,52 @@
       "pre_fc_norm_hidden": "a Hugging Face config key of the source checkpoint",
       "shared_expert_gate": "a Hugging Face config key of the source checkpoint"
     },
+    "tools/convert/qwen4.py": {
+      "attn_hyper_connection": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
+      "block_inject_weight": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
+      "deepstack_visual_indexes": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
+      "heads_per_ngram": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
+      "image_token_id": "a checkpoint config key read out of the Qwen4 config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
+      "indexer_compress_ratio": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
+      "input_mix_weight_down": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
+      "input_mix_weight_up": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
+      "mamba_ssm_dtype": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
+      "mlp_hyper_connection": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
+      "mtp_use_dedicated_embeddings": "a checkpoint config key read out of the Qwen4 config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
+      "mtp_use_hidden_state_from_layer": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
+      "ngram_heads_offsets": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
+      "ngram_heads_vocab_sizes": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
+      "norm_topk_prob": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
+      "normalized_hidden_streams": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
+      "out_hidden_size": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
+      "output_gate_type": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
+      "ple_conv_dilation": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
+      "ple_conv_kernel_size": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
+      "ple_hash_controls": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
+      "pre_fc_embedding_norm": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
+      "pre_fc_hidden_norm": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
+      "pre_fc_norm_embedding": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
+      "pre_fc_norm_hidden": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
+      "qwen4_exp_mtp": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
+      "qwen4_exp_text": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
+      "qwen4_exp_vision": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
+      "shared_expert_gate": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
+      "video_token_id": "a checkpoint config key read out of the Qwen4 config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
+      "vision_end_token_id": "a checkpoint config key read out of the Qwen4 config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
+      "vision_start_token_id": "a checkpoint config key read out of the Qwen4 config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority"
+    },
     "tools/convert/verify_artifact.py": {
       "qwen3_8_27b_nvfp4nvidia": "an artifact name in prose"
     },
     "tools/release/bench_opencode_settings.py": {
       "debug_first_index": "the tool's own task labels",
       "fix_off_by_one": "the tool's own task labels"
+    },
+    "tools/release/check_fp8_band_ladders.py": {
+      "fp8_attn_input_a8": "the pre-reorganisation path of the file a ladder moved from: the gate reads the base revision there, which is the only way to compare a moved ladder against what it selected before the move, and the name survives nowhere else in the tree by design",
+      "fp8_gdn_input_a8": "the pre-reorganisation path of the file a ladder moved from: the gate reads the base revision there, which is the only way to compare a moved ladder against what it selected before the move, and the name survives nowhere else in the tree by design",
+      "fp8_linear_add_a8": "the pre-reorganisation path of the file a ladder moved from: the gate reads the base revision there, which is the only way to compare a moved ladder against what it selected before the move, and the name survives nowhere else in the tree by design",
+      "fp8_linear_swiglu_a8": "the pre-reorganisation path of the file a ladder moved from: the gate reads the base revision there, which is the only way to compare a moved ladder against what it selected before the move, and the name survives nowhere else in the tree by design"
     },
     "tools/release/check_profile_consistency.py": {
       "download_model_under_test": "the launcher and matrix names this gate checks for",
@@ -308,74 +378,6 @@
       "response_stream_terminal": "the tool's own contract keys, written and read back by this tool",
       "streamed_input_tokens": "the tool's own contract keys, written and read back by this tool",
       "streamed_output_tokens": "the tool's own contract keys, written and read back by this tool"
-    },
-    "tools/convert/qwen4_exp.py": {
-      "attn_hyper_connection": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
-      "block_inject_weight": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
-      "deepstack_visual_indexes": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
-      "heads_per_ngram": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
-      "image_token_id": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
-      "indexer_compress_ratio": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
-      "input_mix_weight_down": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
-      "input_mix_weight_up": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
-      "mamba_ssm_dtype": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
-      "mlp_hyper_connection": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
-      "mtp_use_dedicated_embeddings": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
-      "mtp_use_hidden_state_from_layer": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
-      "ngram_heads_offsets": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
-      "ngram_heads_vocab_sizes": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
-      "norm_topk_prob": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
-      "normalized_hidden_streams": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
-      "out_hidden_size": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
-      "output_gate_type": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
-      "ple_conv_dilation": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
-      "ple_conv_kernel_size": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
-      "ple_hash_controls": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
-      "pre_fc_embedding_norm": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
-      "pre_fc_hidden_norm": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
-      "pre_fc_norm_embedding": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
-      "pre_fc_norm_hidden": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
-      "qwen4_exp_mtp": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
-      "qwen4_exp_text": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
-      "qwen4_exp_vision": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
-      "shared_expert_gate": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
-      "video_token_id": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
-      "vision_end_token_id": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority",
-      "vision_start_token_id": "a checkpoint config key read out of the Qwen4Exp config, not a symbol this tree defines; upstream's converter is where the name enters and the config is its authority"
-    },
-    "tools/release/check_fp8_band_ladders.py": {
-      "fp8_attn_input_a8": "the pre-reorganisation path of the file a ladder moved from: the gate reads the base revision there, which is the only way to compare a moved ladder against what it selected before the move, and the name survives nowhere else in the tree by design",
-      "fp8_gdn_input_a8": "the pre-reorganisation path of the file a ladder moved from: the gate reads the base revision there, which is the only way to compare a moved ladder against what it selected before the move, and the name survives nowhere else in the tree by design",
-      "fp8_linear_add_a8": "the pre-reorganisation path of the file a ladder moved from: the gate reads the base revision there, which is the only way to compare a moved ladder against what it selected before the move, and the name survives nowhere else in the tree by design",
-      "fp8_linear_swiglu_a8": "the pre-reorganisation path of the file a ladder moved from: the gate reads the base revision there, which is the only way to compare a moved ladder against what it selected before the move, and the name survives nowhere else in the tree by design"
-    },
-    "tools/convert/quantization/groupwise.py": {
-      "ninfer_groupwise_mse": "the PyTorch C++/CUDA extension module name compiled at runtime via torch.utils.cpp_extension.load, not a symbol defined in the C++ tree"
-    },
-    "tools/convert/quantization/stored_scale.py": {
-      "ninfer_stored_scale": "the label this codec writes into the artifact's provenance; it names a conversion output, not a symbol in this tree"
-    },
-    "tools/bench/chunked_context_soak.py": {
-      "device_kv_used_pages": "the tool's own watched counter, read from /metrics as the exact per-cycle Main KV page count that makes its leak check a slope rather than an RSS estimate. The 2026-10-17 merge retired the metric upstream. The tool falls back to '?' rather than failing, so the check degrades silently; recorded here so the loss stays visible.",
-      "device_state_used_slots": "upstream's new tooling references a name the port's C++ tree retired; recorded so the loss stays visible (2026-10-24 merge).",
-      "host_context_capacity_bytes": "upstream's new tooling references a name the port's C++ tree retired; recorded so the loss stays visible (2026-10-24 merge).",
-      "host_context_peak_bytes": "upstream's new tooling references a name the port's C++ tree retired; recorded so the loss stays visible (2026-10-24 merge).",
-      "host_context_used_bytes": "upstream's new tooling references a name the port's C++ tree retired; recorded so the loss stays visible (2026-10-24 merge)."
-    },
-    "tools/bench/serve_log.py": {
-      "server_start_missing": "upstream's new tooling references a name the port's C++ tree retired; recorded so the loss stays visible (2026-10-24 merge)."
-    },
-    "tools/convert/glm5next.py": {
-      "f_a_proj": "upstream's new tooling references a name the port's C++ tree retired; recorded so the loss stays visible (2026-10-24 merge).",
-      "f_b_proj": "upstream's new tooling references a name the port's C++ tree retired; recorded so the loss stays visible (2026-10-24 merge).",
-      "g_a_proj": "upstream's new tooling references a name the port's C++ tree retired; recorded so the loss stays visible (2026-10-24 merge).",
-      "g_b_proj": "upstream's new tooling references a name the port's C++ tree retired; recorded so the loss stays visible (2026-10-24 merge).",
-      "image_end_token_id": "upstream's new tooling references a name the port's C++ tree retired; recorded so the loss stays visible (2026-10-24 merge).",
-      "image_start_token_id": "upstream's new tooling references a name the port's C++ tree retired; recorded so the loss stays visible (2026-10-24 merge).",
-      "image_token_id": "upstream's new tooling references a name the port's C++ tree retired; recorded so the loss stays visible (2026-10-24 merge).",
-      "video_end_token_id": "upstream's new tooling references a name the port's C++ tree retired; recorded so the loss stays visible (2026-10-24 merge).",
-      "video_start_token_id": "upstream's new tooling references a name the port's C++ tree retired; recorded so the loss stays visible (2026-10-24 merge).",
-      "video_token_id": "upstream's new tooling references a name the port's C++ tree retired; recorded so the loss stays visible (2026-10-24 merge)."
     }
   }
 }

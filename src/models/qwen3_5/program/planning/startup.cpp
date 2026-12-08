@@ -438,6 +438,7 @@ WorkspaceSpec build_workspace_plan(const SequencePlanImpl& plan) {
                                             text_buckets, batch, width, width));
                         scratch(layout,
                                 ops::linear_dynamic_grouped_conv_add_workspace_capacity_bytes(
+                                    dimension(config.hidden_size),
                                     dimension(draft->attention.query_width()), width, width, batch,
                                     batch));
                     }
@@ -450,10 +451,11 @@ WorkspaceSpec build_workspace_plan(const SequencePlanImpl& plan) {
                             scratch(layout, ops::linear_swiglu_workspace_capacity_bytes(
                                                 p.qtype, p.n, p.k, p.policy, tokens, tokens));
                         }
-                        scratch(
-                            layout,
-                            ops::linear_dynamic_grouped_conv_add_workspace_capacity_bytes(
-                                dimension(draft->intermediate_size), width, width, batch, batch));
+                        scratch(layout,
+                                ops::linear_dynamic_grouped_conv_add_workspace_capacity_bytes(
+                                    dimension(config.hidden_size),
+                                    dimension(draft->intermediate_size), width, width, batch,
+                                    batch));
                     }
                     const auto mask_columns = drafts * batch;
                     matrix(layout, DType::BF16, dimension(config.hidden_size), mask_columns);
@@ -749,7 +751,7 @@ make_sequence_planner_impl(std::shared_ptr<const execution::ModelProfile> profil
     const auto maximum_pages = page_count(inputs.capacity);
     auto maximum       = working_set("maximum context", 1 + transition, maximum_pages + transition,
                                      maximum_pages + transition);
-    capacity.reference = {inputs.capacity, 1, geometry.required_bytes(maximum.records)};
+    capacity.reference = {inputs.capacity, 1, maximum.records};
     capacity.working_sets.push_back(std::move(maximum));
     if (!inputs.causal_scoring) {
         const auto short_tokens = static_cast<std::uint32_t>(std::min<std::uint64_t>(

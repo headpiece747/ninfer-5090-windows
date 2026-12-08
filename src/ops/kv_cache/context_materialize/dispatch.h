@@ -2,9 +2,17 @@
 
 #include "ninfer/ops/context_kv_materialize.h"
 
+#include <span>
+
 namespace ninfer::ops::detail {
 
+namespace context_kv {
+inline constexpr int kHeadDim  = 128;
+inline constexpr int kCapacity = 2048;
+} // namespace context_kv
+
 struct ContextKVMaterializeImplementation {
+    std::int32_t last_column;
     void (*launch)(const Tensor& context, const Tensor& positions, const Tensor& counts,
                    const Tensor* token_to_seq,
                    const std::array<ContextKVMaterializeLayerView, kContextKVMaterializeLayers>&,
@@ -13,15 +21,15 @@ struct ContextKVMaterializeImplementation {
     bool key_scratch;
 };
 
-// Columns count the envelope's live prefix capacity across requests, not physical padding.
-ContextKVMaterializeImplementation select_context_kv_materialize(const ContextKVMaterializeProfile&,
-                                                                 std::int32_t columns);
+using ContextKVMaterializeSchedule = std::span<const ContextKVMaterializeImplementation>;
 
-ContextKVMaterializeImplementation select_bf16_context_kv_materialize(std::int32_t columns);
+// Routes are ordered by their inclusive upper bound on live prefix capacity.
+ContextKVMaterializeSchedule context_kv_materialize_schedule(const ContextKVMaterializeProfile&);
+ContextKVMaterializeSchedule bf16_context_kv_materialize_schedule();
 
 // The NVFP4-encoded key/value parents' implementation family. Port-only: upstream registers no
 // NVFP4 parent here. Selected from the layer weights' format rather than from `columns`, because
 // the two families are exclusive per call.
-ContextKVMaterializeImplementation select_context_kv_materialize_nvfp4(std::int32_t columns);
+ContextKVMaterializeSchedule nvfp4_context_kv_materialize_schedule();
 
 } // namespace ninfer::ops::detail

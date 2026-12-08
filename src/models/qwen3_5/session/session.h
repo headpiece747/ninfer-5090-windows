@@ -34,7 +34,6 @@ namespace detail {
 struct RequestBasePlanImpl;
 struct ResumeStateImpl;
 struct DemotionPlan;
-struct ReleasePlan;
 struct ReclaimPlan;
 class SessionImpl;
 } // namespace detail
@@ -151,8 +150,6 @@ struct ContextDemotion {
 
 struct ContextRelease {
     std::vector<CheckpointHandle> sources;
-    ContextReleaseSet released;
-    std::shared_ptr<const detail::ReleasePlan> impl;
 };
 
 // Read-only facts for one synchronous evaluation. Discard before any Session mutation or yield.
@@ -339,7 +336,7 @@ public:
     recovery_target(const RequestBasePlan&, std::uint32_t, runtime::PlacementId,
                     runtime::CaptureStorage = runtime::CaptureStorage::Device) const;
     [[nodiscard]] std::vector<runtime::ContextTransferRequirement>
-    demotion_work(const ContextDemotion&, std::span<const CheckpointHandle> victims = {}) const;
+    demotion_work(const ContextDemotion&, const ContextReleaseSet& host_released = {}) const;
     [[nodiscard]] runtime::PrefillBudgetPolicy prefill_budget_policy() const noexcept;
     [[nodiscard]] runtime::PrefillCandidateInfo prefill_candidate(SequenceHandle) const;
     [[nodiscard]] std::optional<SequenceHandle> prefill_continuation() const;
@@ -402,6 +399,12 @@ public:
     evaluate_recovery(std::span<const CheckpointHandle> advertised) const;
     [[nodiscard]] std::size_t checkpoint_extent() const noexcept;
     [[nodiscard]] std::uint64_t checkpoint_catalog_revision() const noexcept;
+    [[nodiscard]] std::uint64_t residency_revision() const noexcept;
+    [[nodiscard]] bool has_host_context() const noexcept;
+    [[nodiscard]] bool checkpoint_state_on_device(CheckpointHandle) const noexcept;
+    [[nodiscard]] std::optional<ContextDemand> watermark_demand(const ContextAssessment&,
+                                                                std::uint32_t active_lanes) const;
+    [[nodiscard]] bool device_needs_proactive_demote() const noexcept;
     [[nodiscard]] std::vector<runtime::ContextTransferRequirement>
         checkpoint_restore_requirements(CheckpointHandle) const;
     [[nodiscard]] bool valid_checkpoint(CheckpointHandle checkpoint) const noexcept;

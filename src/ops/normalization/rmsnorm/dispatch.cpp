@@ -11,6 +11,10 @@ namespace {
 Instance select_instance(Epilogue kind, Operands operands, std::int32_t sms) {
     const auto [d, rows, aligned] = operands;
     if (aligned < 4) return Instance::Generic;
+    if (!gated(kind) && aligned >= 16) {
+        if (d == 2048) return Instance::D2048Vector;
+        if (d == 8192) return Instance::D8192Vector;
+    }
 #if NINFER_TARGET_RTX5090
     if (!gated(kind) && d == 20480 && aligned >= 8) {
         // One CTA per row: widen each CTA once a row wave covers the device. The small

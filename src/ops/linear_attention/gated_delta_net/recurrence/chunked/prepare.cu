@@ -8,9 +8,15 @@
 #include "ops/common/host/launch.h"
 #include "ops/linear_attention/gated_delta_net/recurrence/chunked/packed.cuh"
 
+#include "core/platform.h"
+#include "ops/linear_attention/gated_delta_net/recurrence/chunked/chunk_prepare.cuh"
+#include "ops/linear_attention/gated_delta_net/recurrence/plan.h"
+
 namespace ninfer::ops::detail::gated_delta_net::chunked {
 namespace {
 
+#if NINFER_TARGET_SPARK
+namespace staged {
 struct PrepareShared {
     QkChunk qk;
     ControlChunk control;
@@ -18,19 +24,6 @@ struct PrepareShared {
     float beta[kChunkSize];
     float lower[kChunkSize * kChunkSize];
 };
-
-__device__ __forceinline__ ChunkIndexEntry sequence_for_chunk(const ChunkIndexEntry* index,
-                                                              int segments, int chunk) {
-    int first = 0, last = segments;
-    while (first + 1 < last) {
-        const int mid = first + (last - first) / 2;
-        if (index[mid].first_chunk <= chunk)
-            first = mid;
-        else
-            last = mid;
-    }
-    return index[first];
-}
 
 template <bool Normalize, class... Metadata>
 __global__ __launch_bounds__(256,
@@ -73,7 +66,7 @@ __global__ __launch_bounds__(256,
         const uint4 kp = common::load_vec<uint4>(args.k + qo + col);
         const auto* qb = reinterpret_cast<const __nv_bfloat16*>(&qp);
         const auto* kb = reinterpret_cast<const __nv_bfloat16*>(&kp);
-#pragma unroll
+#    pragma unroll
         for (int i = 0; i < 8; ++i) {
             q[i] = __bfloat162float(qb[i]);
             k[i] = __bfloat162float(kb[i]);
@@ -81,7 +74,7 @@ __global__ __launch_bounds__(256,
     }
     if constexpr (Normalize) {
         float qs = 0, ks = 0;
-#pragma unroll
+#    pragma unroll
         for (int i = 0; i < 8; ++i) {
             qs = fmaf(q[i], q[i], qs);
             ks = fmaf(k[i], k[i], ks);
@@ -89,25 +82,28 @@ __global__ __launch_bounds__(256,
         qs             = common::warp_sum<16>(qs);
         ks             = common::warp_sum<16>(ks);
         const float qi = rsqrtf(qs + kNormEps), ki = rsqrtf(ks + kNormEps);
-#pragma unroll
+#    pragma unroll
         for (int i = 0; i < 8; ++i) {
             q[i] *= qi;
             k[i] *= ki;
         }
     }
-#pragma unroll
+#    pragma unroll
     for (int i = 0; i < 8; ++i) {
         sm.qk.q[vector_index(row, col + i)] = __float2bfloat16_rn(q[i]);
         sm.qk.k[vector_index(row, col + i)] = __float2bfloat16_rn(k[i]);
     }
-    if (tid < 32) sm.control.padding[tid] = 0;
+    if (tid < kChunkSize) {
+        sm.control.key_prefix[tid]   = 0.F;
+        sm.control.query_prefix[tid] = 0.F;
+    }
     if (tid < kChunkSize) {
         const auto off = static_cast<std::int64_t>(start + (Packed && tid >= length ? 0 : tid)) *
                              args.value_heads +
                          head;
-        float g        = tid < length ? args.g[off] : 0.0F;
-        sm.beta[tid]   = tid < length ? args.beta[off] : 0.0F;
-#pragma unroll
+        float g      = tid < length ? args.g[off] : 0.0F;
+        sm.beta[tid] = tid < length ? args.beta[off] : 0.0F;
+#    pragma unroll
         for (int offset = 1; offset < kChunkSize; offset <<= 1) {
             const float previous = __shfl_up_sync(0xffffU, g, offset, kChunkSize);
             if (tid >= offset) g += previous;
@@ -123,14 +119,14 @@ __global__ __launch_bounds__(256,
     if (tid < 64) {
         const auto* a = tid < 32 ? sm.qk.k : sm.qk.q;
         float acc[2][4]{};
-#pragma unroll
+#    pragma unroll
         for (int offset = 0; offset < kStateDim; offset += 16) {
             unsigned af[4];
             common::ldmatrix_x4(
                 af[0], af[1], af[2], af[3],
                 common::smem_addr(a + vector_index((lane & 7) + ((lane >> 3) & 1) * 8,
                                                    offset + (lane >> 4) * 8)));
-#pragma unroll
+#    pragma unroll
             for (int n = 0; n < 2; ++n) {
                 unsigned bf[2];
                 common::ldmatrix_x2(
@@ -141,9 +137,9 @@ __global__ __launch_bounds__(256,
                                  af[3], bf[0], bf[1]);
             }
         }
-#pragma unroll
+#    pragma unroll
         for (int n = 0; n < 2; ++n) {
-#pragma unroll
+#    pragma unroll
             for (int i = 0; i < 4; ++i) {
                 const int r = lane / 4 + (i / 2) * 8;
                 const int c = n * 8 + (lane & 3) * 2 + (i & 1);
@@ -162,10 +158,10 @@ __global__ __launch_bounds__(256,
     __syncthreads();
     if (tid < 32) {
         const int c = lane & 15;
-#pragma unroll
+#    pragma unroll
         for (int r = 0; r < kChunkSize; ++r) {
             float value = r == c ? 1.0F : 0.0F;
-#pragma unroll
+#    pragma unroll
             for (int j = 0; j < r; ++j)
                 value = fmaf(-sm.lower[r * kChunkSize + j], sm.control.solve[square_index(j, c)],
                              value);
@@ -188,9 +184,26 @@ __global__ __launch_bounds__(256,
         auto* dst =
             reinterpret_cast<uint4*>(qk_workspace + static_cast<std::int64_t>(qh) * chunks + chunk);
         const auto* data = reinterpret_cast<const uint4*>(&sm.qk);
-#pragma unroll
+#    pragma unroll
         for (int i = tid; i < sizeof(QkChunk) / 16; i += 256) dst[i] = data[i];
     }
+}
+
+} // namespace staged
+#endif
+
+template <bool Normalize, class... Metadata>
+void launch_prepare_grid(bool direct, dim3 grid, const RecurrenceOperands& args, QkChunk* qk,
+                         ControlChunk* control, cudaStream_t stream, const Metadata&... metadata) {
+#if NINFER_TARGET_SPARK
+    if (!direct) {
+        staged::prepare_kernel<Normalize, Metadata...>
+            <<<grid, 256, 0, stream>>>(args, qk, control, metadata...);
+        return;
+    }
+#endif
+    register_direct::prepare_kernel<Normalize, Metadata...>
+        <<<grid, 256, 0, stream>>>(args, qk, control, metadata...);
 }
 
 constexpr int kScanThreads = 256;
@@ -208,25 +221,51 @@ void launch_build_chunk_index(RaggedSegments segments, int first_chunked, ChunkI
     CUDA_CHECK(cudaGetLastError());
 }
 
+bool launch_mixed_prepare(const RecurrenceOperands& args, const PackedChunks& packed, QkChunk* qk,
+                          ControlChunk* control, bool normalize_qk, cudaStream_t stream) {
+    if (args.qk_heads == 16 && args.value_heads == 32) {
+        constexpr int stripes = kStateDim / (8 * kDvPerWarp);
+        const int extra       = (packed.segments.count - packed.chunked_segments) * stripes *
+                          (args.value_heads / args.qk_heads);
+        const int tasks = packed.total_chunks + extra;
+        const int rows  = std::min(tasks, common::kCudaGridYLimit);
+        const dim3 grid(args.qk_heads, rows, common::div_up(tasks, rows));
+        const register_direct::MixedChunks mixed{
+            packed, HeadMap::of(args.qk_heads, args.value_heads), static_cast<unsigned>(extra)};
+        if (normalize_qk)
+            register_direct::prepare_kernel<true, register_direct::MixedChunks>
+                <<<grid, 256, 0, stream>>>(args, qk, control, mixed);
+        else
+            register_direct::prepare_kernel<false, register_direct::MixedChunks>
+                <<<grid, 256, 0, stream>>>(args, qk, control, mixed);
+        CUDA_CHECK(cudaGetLastError());
+        return true;
+    }
+    return false;
+}
+
 void launch_prepare_ragged(const RecurrenceOperands& args, const PackedChunks& packed, QkChunk* qk,
                            ControlChunk* control, bool normalize_qk, cudaStream_t stream) {
-    const int rows = std::min(packed.total_chunks, common::kCudaGridYLimit);
-    const dim3 grid(args.value_heads, rows, common::div_up(packed.total_chunks, rows));
+    const int rows    = std::min(packed.total_chunks, common::kCudaGridYLimit);
+    const bool direct = uses_register_direct(args.qk_heads, args.value_heads);
+    const dim3 grid(direct ? args.qk_heads : args.value_heads, rows,
+                    common::div_up(packed.total_chunks, rows));
     if (normalize_qk)
-        prepare_kernel<true, PackedChunks><<<grid, 256, 0, stream>>>(args, qk, control, packed);
+        launch_prepare_grid<true>(direct, grid, args, qk, control, stream, packed);
     else
-        prepare_kernel<false, PackedChunks><<<grid, 256, 0, stream>>>(args, qk, control, packed);
+        launch_prepare_grid<false>(direct, grid, args, qk, control, stream, packed);
     CUDA_CHECK(cudaGetLastError());
 }
 
 void launch_prepare(const RecurrenceOperands& args, QkChunk* qk, ControlChunk* control,
                     bool normalize_qk, cudaStream_t stream) {
-    const unsigned blocks = static_cast<unsigned>(static_cast<std::int64_t>(args.value_heads) *
-                                                  chunk_count(args.tokens));
+    const bool direct     = uses_register_direct(args.qk_heads, args.value_heads);
+    const auto heads      = direct ? args.qk_heads : args.value_heads;
+    const unsigned blocks = static_cast<unsigned>(std::int64_t(heads) * chunk_count(args.tokens));
     if (normalize_qk)
-        prepare_kernel<true><<<blocks, 256, 0, stream>>>(args, qk, control);
+        launch_prepare_grid<true>(direct, blocks, args, qk, control, stream);
     else
-        prepare_kernel<false><<<blocks, 256, 0, stream>>>(args, qk, control);
+        launch_prepare_grid<false>(direct, blocks, args, qk, control, stream);
     CUDA_CHECK(cudaGetLastError());
 }
 } // namespace ninfer::ops::detail::gated_delta_net::chunked

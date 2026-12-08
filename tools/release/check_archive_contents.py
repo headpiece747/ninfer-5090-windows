@@ -65,6 +65,7 @@ REQUIRED = [
     "chat_templates/qwen3_6.jinja",
     "chat_templates/qwen3_8.jinja",
     "chat_templates/qwen3_8_flash_next.jinja",
+    "chat_templates/qwen4.jinja",
 ]
 
 

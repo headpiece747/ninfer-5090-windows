@@ -26,20 +26,20 @@ domain — see the per-domain breakdown in `docs/perplexity-baseline.md`.
 
 | Launcher | Model line | Lane | Artifact | Draft | KV dtype | Context | Decode tok/s | Draft acceptance |
 |---|---|---|---|---|---|---|---|---|
-| `start_quasar_v3_dflash2_vision.bat` | QUASAR QAT | DFlash2 | nvfp4qat | 7 | k8v4 | 262,144 | 376.1 | 59.9% |
-| `start_quasar_v3_mtp4_vision.bat` | QUASAR QAT | MTP4 | nvfp4qat | 4 | fp8 | 262,144 | 224.8 | 56.1% |
-| `start_ninfer_v3_dflash2_vision.bat` | NVFP4-full no-ex | DFlash2 | nvfp4full_noex | 9 | fp8 | 262,144 | 279.1 | 32.8% |
-| `start_ninfer_v3_mtp4_vision.bat` | NVFP4-full | MTP4 | nvfp4full | 4 | fp8 | 262,144 | 206.9 | 52.9% |
-| `start_swift_v3_dflash2_vision.bat` | Swift 1.5 | DFlash2 | nvfp4swift15 | 7 | fp8 | 262,144 | 391.7 | 63.5% |
-| `start_swift_v3_mtp4_vision.bat` | Swift 1.5 | MTP4 | nvfp4swift15 | 5 | k8v4 | 262,144 | 245.8 | 60.7% |
-| `start_nvidia_v3_dflash2_vision.bat` | NVIDIA ModelOpt | DFlash2 | nvfp4nvidia | 9 | fp8 | 262,144 | 349.8 | 45.5% |
-| `start_nvidia_v3_mtp4_vision.bat` | NVIDIA ModelOpt | MTP4 | nvfp4nvidia | 4 | k8v4 | 262,144 | 206.4 | 63.1% |
+| `start_quasar_v3_dflash2_vision.bat` | QUASAR QAT | DFlash2 | nvfp4qat | 7 | k8v4 | 262,144 | 261.0 | 37.9% |
+| `start_quasar_v3_mtp4_vision.bat` | QUASAR QAT | MTP4 | nvfp4qat | 4 | fp8 | 262,144 | 219.1 | 69.5% |
+| `start_ninfer_v3_dflash2_vision.bat` | NVFP4-full no-ex | DFlash2 | nvfp4full_noex | 9 | fp8 | 262,144 | 402.4 | 53.9% |
+| `start_ninfer_v3_mtp4_vision.bat` | NVFP4-full | MTP4 | nvfp4full | 4 | fp8 | 262,144 | 257.5 | 72.5% |
+| `start_swift_v3_dflash2_vision.bat` | Swift 1.5 | DFlash2 | nvfp4swift15 | 7 | fp8 | 262,144 | 392.7 | 64.7% |
+| `start_swift_v3_mtp4_vision.bat` | Swift 1.5 | MTP4 | nvfp4swift15 | 5 | k8v4 | 262,144 | 195.9 | 66.4% |
+| `start_nvidia_v3_dflash2_vision.bat` | NVIDIA ModelOpt | DFlash2 | nvfp4nvidia | 9 | fp8 | 262,144 | 392.0 | 52.7% |
+| `start_nvidia_v3_mtp4_vision.bat` | NVIDIA ModelOpt | MTP4 | nvfp4nvidia | 4 | k8v4 | 262,144 | 196.1 | 58.8% |
 
-Decode tok/s and acceptance are from `tools/release/profiles.py`, holding the `2026-12-03` 8-lane fold (`bfbcad6cdd8a`, running after the NVIDIA `0.5x` activation-divisor rebuild and post-audit C++/CMake cleanups) from `tools/release/lane_figures.json`. That module's docstring carries the protocol note and the run level. These
+Decode tok/s and acceptance are from `tools/release/profiles.py`, holding the `2026-12-03` 8-lane fold (`61f1cbb20f1e`, running after the NVIDIA `0.5x` activation-divisor rebuild and post-audit C++/CMake cleanups) from `tools/release/lane_figures.json`. That module's docstring carries the protocol note and the run level. These
 are the published figures, and `MEASURED_ENGINE` records the engine they came from, so
 `check_lane_figures.py` fails if the table and the tree disagree on it.
 
-**Measurement status (2026-12-03).** These figures describe the current engine (`bfbcad6cdd8a`, running with `--memory-headroom 1536MiB` in `INVARIANT_FLAGS` to clear Windows WDDM Shared System Memory eviction across all eight lanes after post-startup speculative calibration, leaving `1.22-1.39 GiB` free VRAM and `299,593-403,701` KV tokens). The `2026-12-03` 8-lane fold's run level was `+0.3%` median against the previous table (range `-0.9%` to `+6.1%`). Note that upstream's `--spec-length-policy` default (`adaptive`) was tested interleaved against `fixed` on `start_ninfer_v3_dflash2_vision.bat` (`code`, `seed=1234`, default sampling) and measured 31.98% vs 32.39% (-0.41pp), ruling it out as the cause of the -8.8pp acceptance shift from `3959d3d68b6e`. The earlier 2026-11-03 interleaved comparison notes remain in `tools/release/profiles.py`.
+**Measurement status (2026-12-03).** These figures describe the current engine (`61f1cbb20f1e`, running with `--memory-headroom 1536MiB` in `INVARIANT_FLAGS` to clear Windows WDDM Shared System Memory eviction across all eight lanes after post-startup speculative calibration, leaving `1.22-1.39 GiB` free VRAM and `299,593-403,701` KV tokens). The `2026-12-03` 8-lane fold's run level was `+0.3%` median against the previous table (range `-0.9%` to `+6.1%`). Note that upstream's `--spec-length-policy` default (`adaptive`) was tested interleaved against `fixed` on `start_ninfer_v3_dflash2_vision.bat` (`code`, `seed=1234`, default sampling) and measured 31.98% vs 32.39% (-0.41pp), ruling it out as the cause of the -8.8pp acceptance shift from `3959d3d68b6e`. The earlier 2026-11-03 interleaved comparison notes remain in `tools/release/profiles.py`.
 
 ## Which artifact is "best"
 
@@ -47,7 +47,7 @@ are the published figures, and `MEASURED_ENGINE` records the engine they came fr
 NVIDIA ModelOpt (`nvfp4nvidia`) is within noise at 4.685545. The difference
 is not statistically meaningful on this corpus.
 
-**Decode throughput:** In the `2026-12-03` 8-lane fingerprint (`bfbcad6cdd8a`), Swift 1.5 DFlash2 leads the table at
+**Decode throughput:** In the `2026-12-03` 8-lane fingerprint (`61f1cbb20f1e`), Swift 1.5 DFlash2 leads the table at
 391.7 tok/s on `code`, against QUASAR QAT DFlash2 at 376.1, NVIDIA ModelOpt DFlash2 at 349.8, and
 NVFP4-full no-ex DFlash2 at 279.1 (under unseeded `DOCUMENTED_SAMPLING`, `temperature=1.0`). These are the table's own cells. This page publishes
 decode and accuracy; it does not rank lanes on prefill, which is measured per

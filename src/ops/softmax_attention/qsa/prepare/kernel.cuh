@@ -1,7 +1,6 @@
 #pragma once
 
 #include "ops/softmax_attention/qsa/prepare/norm_rope.cuh"
-#include "ops/softmax_attention/qsa/geometry.h"
 #include "ops/softmax_attention/qsa/prepare/arguments.cuh"
 #include "ops/softmax_attention/qsa/prepare/cache.cuh"
 
@@ -15,13 +14,8 @@ __device__ __forceinline__ int coordinate(const PrepareArguments& a, int t, int 
 }
 
 template <bool BoundedPhase, bool StridedRope>
-__device__ __forceinline__ void prepare_raw(const PrepareArguments& a, int t, int b, int lane,
-                                            std::int64_t m) {
-    const int record = a.offsets[b] + t;
-#pragma unroll
-    for (int j = 0; j < 4; ++j)
-        *a.raw_records.at(lane + 32 * j, record, b) = a.ik[m * 128 + lane + 32 * j];
-    if (lane < 3) *a.rope_records.at(lane, record, b) = coordinate<StridedRope>(a, t, b, lane);
+__device__ __forceinline__ void prepare_pool(const PrepareArguments& a, int t, int b, int lane,
+                                             std::int64_t m) {
     const int p = a.positions[m];
     if (p % 4 != 3) return;
     const int base = a.positions[std::int64_t(b) * a.tokens], first = p - 3;
@@ -36,7 +30,7 @@ __device__ __forceinline__ void prepare_raw(const PrepareArguments& a, int t, in
     }
 #pragma unroll
     for (int c = 0; c < 4; ++c) pooled[c] = __bfloat162float(__float2bfloat16_rn(pooled[c]));
-    const int axis = lane % 3;
+    const int axis  = lane % 3;
     const int rho   = first < base ? *a.first_rope.at(axis, 0, b)
                                    : coordinate<StridedRope>(a, first - base, b, axis);
     const float2 sc = prepare_sincos<BoundedPhase>(a.frequency[lane], rho);
@@ -47,45 +41,69 @@ __device__ __forceinline__ void prepare_raw(const PrepareArguments& a, int t, in
     for (int j = 0; j < 4; ++j) out[lane + 32 * j] = __float2bfloat16_rn(pooled[j]);
 }
 
-template <int KvHeads, bool Queries>
+// Only the first completed block can consume the incoming tail. Its warp owns
+// the final tail write, so an in-place update cannot race another token CTA.
+template <bool StridedRope>
+__device__ void update_tail(const PrepareArguments& a, int b, int lane, int base, int valid) {
+    const int remainder = (base + valid) % 4;
+    const int first     = valid - remainder;
+    for (int j = 0; j < 3; ++j) {
+        for (int d = lane; d < 128; d += 32) {
+            __nv_bfloat16 word{};
+            if (!valid || (j < remainder && first + j < 0))
+                word = *a.tail.at(d, j, b);
+            else if (j < remainder)
+                word = a.ik[(std::int64_t(b) * a.tokens + first + j) * 128 + d];
+            *a.after_raw.at(d, j, b) = word;
+        }
+    }
+    if (lane < 3) {
+        const int rho = !valid || (remainder && first < 0) ? *a.first_rope.at(lane, 0, b)
+                        : remainder ? coordinate<StridedRope>(a, first, b, lane)
+                                    : 0;
+        *a.after_rope.at(lane, 0, b) = rho;
+    }
+}
+
+template <int QueryHeads, int KvHeads, int Warps>
 struct PrepareGeometry {
-    static constexpr int warps       = 4;
-    static constexpr int query_heads = Queries ? HeadGeometry<KvHeads>::query_heads : 0;
-    static constexpr int key_task    = Queries ? query_heads + 4 : 0;
-    static constexpr int raw_task    = key_task + KvHeads;
-    static constexpr int groups      = (raw_task + 1 + warps - 1) / warps;
+    static constexpr int key_task = QueryHeads ? QueryHeads + 4 : 0;
+    static constexpr int raw_task = key_task + KvHeads;
+    static constexpr int groups   = (raw_task + Warps) / Warps;
 };
 
 // Each warp owns one head/role; CTAs share the token's rotary coefficients.
 // Compression reads immutable projections/tail, never records.
 // A carried block retains its first token's three axes even when current coordinates use A=1.
 template <KvCacheStorage Storage, bool BoundedPhase, bool VectorWeights, bool TokenMajor,
-          int KvHeads, bool Queries, bool VectorKv = KvHeads == 4, bool StridedRope = false>
-__global__ __launch_bounds__(128) void prepare_kernel(const __grid_constant__ PrepareArguments a) {
-    using Geometry = PrepareGeometry<KvHeads, Queries>;
+          int QueryHeads, int KvHeads, bool VectorKv = KvHeads == 4, bool StridedRope = false,
+          int Warps = 4>
+__global__ __launch_bounds__(Warps *
+                             32) void prepare_kernel(const __grid_constant__ PrepareArguments a) {
+    using Geometry = PrepareGeometry<QueryHeads, KvHeads, Warps>;
     const int t    = a.token_begin + (TokenMajor ? blockIdx.x / Geometry::groups : blockIdx.x);
     const int b = a.row_begin + blockIdx.y, lane = threadIdx.x % 32;
     const int group = TokenMajor ? blockIdx.x % Geometry::groups : blockIdx.z;
-    const int task  = group * Geometry::warps + threadIdx.x / 32;
+    const int task  = group * Warps + threadIdx.x / 32;
     const auto m    = t + std::int64_t(b) * a.tokens;
     const bool live = t < a.valid[b];
     __shared__ float2 coefficients[32];
     // A raw-only group needs the pooled block's first coordinate, computed by
-    // prepare_raw itself; it never consumes the current token's coefficients.
-    const bool current_coefficients = group * Geometry::warps < Geometry::raw_task;
+    // prepare_pool itself; it never consumes the current token's coefficients.
+    const bool current_coefficients = group * Warps < Geometry::raw_task;
     if (live && current_coefficients && threadIdx.x < 32)
         coefficients[lane] = prepare_sincos<BoundedPhase>(
             a.frequency[lane], coordinate<StridedRope>(a, t, b, lane % 3));
     __syncthreads();
-    if constexpr (Queries) {
-        if (task < Geometry::query_heads) {
-            const auto offset = (m * Geometry::query_heads + task) * 256;
+    if constexpr (QueryHeads > 0) {
+        if (task < QueryHeads) {
+            const auto offset = (m * QueryHeads + task) * 256;
             vector_head<256, VectorWeights>(a.q + offset, a.wq, a.out_q + offset, a.epsilon,
                                             coefficients, lane, live);
             return;
         }
         if (task < Geometry::key_task) {
-            const auto offset = (m * 4 + task - Geometry::query_heads) * 128;
+            const auto offset = (m * 4 + task - QueryHeads) * 128;
             vector_head<128, VectorWeights>(a.iq + offset, a.wiq, a.out_iq + offset, a.epsilon,
                                             coefficients, lane, live);
             return;
@@ -104,8 +122,23 @@ __global__ __launch_bounds__(128) void prepare_kernel(const __grid_constant__ Pr
             prepare_kv<Storage, KvHeads>(a, task - Geometry::key_task, t, b, lane,
                                          coefficients[lane]);
         }
-    } else if (live && task == Geometry::raw_task) {
-        prepare_raw<BoundedPhase, StridedRope>(a, t, b, lane, m);
+    } else if (task == Geometry::raw_task) {
+        if (live) prepare_pool<BoundedPhase, StridedRope>(a, t, b, lane, m);
+        if (a.after_raw.data) {
+            if (a.live_rows && !a.live_rows[b]) return;
+            const int valid            = a.valid[b];
+            const int base             = valid ? a.positions[std::int64_t(b) * a.tokens] : 0;
+            const int first_completion = 3 - (base % 4);
+            if (t == (first_completion < valid ? first_completion : 0))
+                update_tail<StridedRope>(a, b, lane, base, valid);
+        } else if (live) {
+            const int record = a.offsets[b] + t;
+#pragma unroll
+            for (int j = 0; j < 4; ++j)
+                *a.raw_records.at(lane + 32 * j, record, b) = a.ik[m * 128 + lane + 32 * j];
+            if (lane < 3)
+                *a.rope_records.at(lane, record, b) = coordinate<StridedRope>(a, t, b, lane);
+        }
     }
 }
 
@@ -140,32 +173,33 @@ __device__ __forceinline__ void prepare_ragged_pool(const RaggedPrepareArguments
 }
 
 template <KvCacheStorage Storage, bool BoundedPhase, bool VectorWeights, bool TokenMajor,
-          int KvHeads, bool Queries, bool VectorKv, bool SingleSegment>
-__global__ __launch_bounds__(128) void prepare_ragged_kernel(
-    const __grid_constant__ RaggedPrepareArguments a) {
-    using Geometry  = PrepareGeometry<KvHeads, Queries>;
+          int QueryHeads, int KvHeads, bool VectorKv, bool SingleSegment, int Warps = 4>
+__global__
+__launch_bounds__(Warps *
+                  32) void prepare_ragged_kernel(const __grid_constant__ RaggedPrepareArguments a) {
+    using Geometry  = PrepareGeometry<QueryHeads, KvHeads, Warps>;
     const int t     = a.token_begin + (TokenMajor ? blockIdx.x / Geometry::groups : blockIdx.x);
     const int lane  = threadIdx.x % 32;
     const int group = TokenMajor ? blockIdx.x % Geometry::groups : blockIdx.z;
-    const int task  = group * Geometry::warps + threadIdx.x / 32;
+    const int task  = group * Warps + threadIdx.x / 32;
     const auto m    = std::int64_t(t);
     __shared__ float2 coefficients[32];
     // A raw-only group needs the pooled block's first coordinate, computed by
-    // prepare_raw itself; it never consumes the current token's coefficients.
-    const bool current_coefficients = group * Geometry::warps < Geometry::raw_task;
+    // prepare_pool itself; it never consumes the current token's coefficients.
+    const bool current_coefficients = group * Warps < Geometry::raw_task;
     if (current_coefficients && threadIdx.x < 32)
         coefficients[lane] =
             prepare_sincos<BoundedPhase>(a.frequency[lane], coordinate<true>(a, t, 0, lane % 3));
     __syncthreads();
-    if constexpr (Queries) {
-        if (task < Geometry::query_heads) {
-            const auto offset = (m * Geometry::query_heads + task) * 256;
+    if constexpr (QueryHeads > 0) {
+        if (task < QueryHeads) {
+            const auto offset = (m * QueryHeads + task) * 256;
             vector_head<256, VectorWeights>(a.q + offset, a.wq, a.out_q + offset, a.epsilon,
                                             coefficients, lane, true);
             return;
         }
         if (task < Geometry::key_task) {
-            const auto offset = (m * 4 + task - Geometry::query_heads) * 128;
+            const auto offset = (m * 4 + task - QueryHeads) * 128;
             vector_head<128, VectorWeights>(a.iq + offset, a.wiq, a.out_iq + offset, a.epsilon,
                                             coefficients, lane, true);
             return;

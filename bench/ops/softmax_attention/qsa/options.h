@@ -24,8 +24,6 @@ inline const char* name(Projection p) {
 }
 
 // Canonical fixture geometry; Op admission remains in the corresponding entry.
-inline int prepare_query_heads(int kv_heads) { return kv_heads == 1 ? 12 : 24; }
-
 inline std::vector<int> segments(Projection p, int kv_heads) {
     switch (p) {
     case Projection::QueryGate:
@@ -136,6 +134,7 @@ inline Options parse_options(int argc, char** argv) {
     Options o;
     bool token_options = false, state_options = false;
     bool projection_only = false, tail_only = false, prepare_only = false, head_options = false;
+    bool explicit_query_heads = false;
     bool indexer_only = false, base_options = false, sparse_only = false, cache_option = false;
     bool context_workload_options = false, score_option = false, layout_option = false;
     bool padded_shape = false, shared_prefix_option = false, state_alias_option = false;
@@ -148,34 +147,38 @@ inline Options parse_options(int argc, char** argv) {
                 << "QSA Op benchmark\n"
                    "  --jobs-file PATH (standalone mode, one tab-separated argument list per "
                    "line)\n"
-                   "  --op input-proj|tail-extract|prepare|prepare-kv|indexer|sparse-gqa (default "
+                   "  --op "
+                   "input-proj|tail-extract|prepare|prepare-update|prepare-kv|indexer|sparse-gqa|"
+                   "chain (default "
                    "input-proj)\n"
                    "  --projection qg|kv-index|joint|kv-index-key|all\n"
                    "  --kv-heads 1|2|4 (4: RTX 5090 prepare/sparse GQA, default 2)\n"
                    "  --entry split|linear|both\n"
                    "  --tokens M[,M...] or --sweep START:END[:STEP] --rounds N\n"
                    "Prepare: --tokens T[,T...] --batch B --axes 1|3 --inplace\n"
+                   "  --query-heads 12|16|24 (16 with --kv-heads 2)\n"
                    "  --kv-cache bf16|int8|fp8|nvfp4|k8v4 (default bf16)\n"
                    "  --base-positions F[,F...] --valid dense|N[,N...] --layout "
                    "contiguous|layered|unaligned\n"
                    "Indexer: --tokens T[,T...] --batch B --contexts L[,L...]\n"
-                   "  --bucket auto|2k|8k|16k|32k|64k|128k|256k (default auto)\n"
+                   "  --bucket auto|2k|8k|16k|32k|64k|128k|256k|512k|1m (default auto)\n"
                    "  --context-capacity N (legacy bucket selection if --bucket is omitted)\n"
                    "  --length-dist uniform|skewed-1long|staggered|shared-prefix (single L)\n"
                    "  --valid dense|N[,N...] or --valid-dist full|ragged|with-inert\n"
                    "  --score-pattern random|ties\n"
                    "Sparse GQA: --tokens T[,T...] --batch B --contexts L[,L...]\n  "
-                   "--query-heads Hq --kv-heads Hkv (24/2 or 12/1; RTX 5090 prepare/sparse GQA "
-                   "also accept 24/4)\n  --prefix-tokens "
+                   "--query-heads Hq --kv-heads Hkv (24/2, 16/2 or 12/1; RTX 5090 also accepts "
+                   "24/4)\n"
+                   "  --prefix-tokens "
                    "P[,P...] (derive each context as prefix + valid length)\n"
                    "  --selection random|shared|contiguous --selected-blocks 0..512\n"
-                   "  --bucket auto|2k|8k|16k|32k|64k|128k|256k (default auto)\n"
+                   "  --bucket auto|2k|8k|16k|32k|64k|128k|256k|512k|1m (default auto)\n"
                    "  --context-capacity N (auto bucket selection, default maximum live L)\n"
                    "  --length-dist uniform|skewed-1long|staggered|shared-prefix (single L)\n"
                    "  --kv-cache bf16|int8|fp8|nvfp4|k8v4 (default bf16)\n"
                    "  --valid dense|N[,N...] or --valid-dist full|ragged|with-inert\n"
-                   "  --graph-calls N (prepare/prepare-kv/sparse-gqa, warm Graph only)\n"
-                   "Packed prepare/prepare-kv/indexer/sparse-gqa:\n"
+                   "  --graph-calls N (prepare Ops, sparse-gqa and chain, warm Graph only)\n"
+                   "Packed prepare Ops, indexer, sparse-gqa and chain:\n"
                    "  --ragged-segments 'L,KxL;...' --ragged-histories 'P,KxP;...' (default 0)\n"
                    "  --shared-prefix-tokens N (indexer/sparse-gqa, multiple of 64, default 0)\n"
                    "  --state-alias disjoint|inplace|mixed (prepare/prepare-kv, default disjoint)\n"
@@ -206,8 +209,8 @@ inline Options parse_options(int argc, char** argv) {
         cache_option |= flag == "--kv-cache";
         indexer_only |= flag == "--contexts" || flag == "--context-capacity";
         base_options |= flag == "--base-positions";
-        sparse_only |= flag == "--selection" || flag == "--selected-blocks" ||
-                       flag == "--query-heads" || flag == "--prefix-tokens";
+        sparse_only |=
+            flag == "--selection" || flag == "--selected-blocks" || flag == "--prefix-tokens";
         score_option |= flag == "--score-pattern";
         context_workload_options |=
             flag == "--bucket" || flag == "--length-dist" || flag == "--valid-dist";
@@ -218,9 +221,10 @@ inline Options parse_options(int argc, char** argv) {
         const auto value = measurement::take(argc, argv, i);
         if (flag == "--op")
             o.op = value;
-        else if (flag == "--query-heads")
-            o.query_heads = measurement::integer(value);
-        else if (flag == "--kv-heads")
+        else if (flag == "--query-heads") {
+            o.query_heads        = measurement::integer(value);
+            explicit_query_heads = true;
+        } else if (flag == "--kv-heads")
             o.kv_heads = measurement::integer(value);
         else if (flag == "--ragged-segments")
             partitions = ragged::parse_ragged_specs(value);
@@ -317,31 +321,34 @@ inline Options parse_options(int argc, char** argv) {
         else if (!measurement::parse(o.timing, flag, value))
             throw std::invalid_argument("unknown option: " + std::string(flag));
     }
-    if (o.op != "input-proj" && o.op != "tail-extract" && o.op != "prepare" &&
-        o.op != "prepare-kv" && o.op != "indexer" && o.op != "sparse-gqa")
+    const bool prepares_query = o.op == "prepare" || o.op == "prepare-update" || o.op == "chain";
+    const bool prepare        = prepares_query || o.op == "prepare-kv";
+    const bool chain          = o.op == "chain";
+    const bool cached         = o.op == "indexer" || o.op == "sparse-gqa" || chain;
+    if (o.op != "input-proj" && o.op != "tail-extract" && !prepare && !cached)
         throw std::invalid_argument(
-            "op: input-proj|tail-extract|prepare|prepare-kv|indexer|sparse-gqa");
+            "op: "
+            "input-proj|tail-extract|prepare|prepare-update|prepare-kv|indexer|sparse-gqa|chain");
     if (((o.op == "indexer" || o.op == "sparse-gqa") && layout_option) ||
-        (o.op != "input-proj" && o.op != "prepare" && o.op != "prepare-kv" &&
-         o.op != "sparse-gqa" && head_options) ||
-        (o.op != "indexer" && score_option) ||
-        (o.op != "indexer" && o.op != "sparse-gqa" && context_workload_options) ||
-        (o.op != "prepare" && o.op != "prepare-kv" && o.op != "sparse-gqa" && cache_option) ||
-        (o.op != "sparse-gqa" && sparse_only) ||
+        (o.op != "input-proj" && !prepare && o.op != "sparse-gqa" && head_options) ||
+        (o.op != "indexer" && score_option) || (!cached && context_workload_options) ||
+        (!prepare && o.op != "sparse-gqa" && cache_option) ||
+        (o.op != "sparse-gqa" && !chain && sparse_only) ||
+        (o.op != "sparse-gqa" && !prepares_query && explicit_query_heads) ||
         (o.op == "sparse-gqa" &&
          (tail_only || projection_only || prepare_only || base_options || o.inplace)) ||
         (o.op == "input-proj" && (state_options || tail_only || prepare_only || indexer_only)) ||
         (o.op == "tail-extract" &&
          (token_options || projection_only || prepare_only || indexer_only)) ||
-        ((o.op == "prepare" || o.op == "prepare-kv") &&
-         (tail_only || projection_only || indexer_only)) ||
+        (prepare && (tail_only || projection_only || (!chain && indexer_only))) ||
+        (chain && (base_options || o.selection != "random" || o.selected_blocks != 512 ||
+                   o.length_dist != workload::LengthDist::Uniform || shared_prefix_option)) ||
         (o.op == "indexer" &&
          (tail_only || projection_only || prepare_only || base_options || o.inplace)))
         throw std::invalid_argument("options must belong to the selected QSA Op");
     if (o.op == "prepare-kv" && o.inplace)
         throw std::invalid_argument("prepare-kv has no query output to alias");
-    const bool prepare = o.op == "prepare" || o.op == "prepare-kv";
-    const bool cached  = o.op == "indexer" || o.op == "sparse-gqa";
+    if (prepare && !explicit_query_heads && o.kv_heads == 1) o.query_heads = 12;
     if (o.graph_stats && !prepare && !cached)
         throw std::invalid_argument(
             "graph-stats requires prepare, prepare-kv, indexer or sparse-gqa");
@@ -366,11 +373,11 @@ inline Options parse_options(int argc, char** argv) {
     if (o.batch < 1 || (o.axes != 1 && o.axes != 3) ||
         (o.layout != "contiguous" && o.layout != "layered" && o.layout != "unaligned"))
         throw std::invalid_argument("invalid QSA batch/axes/layout");
-    if (o.graph_calls > 1 && (o.timing.execution != "graph" || o.timing.cache != "warm" ||
-                              o.inplace || o.state_alias != StateAlias::Disjoint ||
-                              (o.op != "prepare" && o.op != "prepare-kv" && o.op != "sparse-gqa")))
+    if (o.graph_calls > 1 &&
+        (o.timing.execution != "graph" || o.timing.cache != "warm" || o.inplace ||
+         o.state_alias != StateAlias::Disjoint || (!prepare && o.op != "sparse-gqa")))
         throw std::invalid_argument(
-            "graph-calls > 1 requires non-aliasing prepare/prepare-kv/sparse-gqa and warm Graph");
+            "graph-calls > 1 requires non-aliasing prepare, sparse GQA or chain and warm Graph");
     return o;
 }
 

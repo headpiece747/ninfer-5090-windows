@@ -7,6 +7,6 @@
     "src/core/pdl.cuh": 1,
     "src/models/common/context/transfer.h": 1,
     "src/models/common/graph/target_body.h": 1,
-    "src/models/qwen4_exp/ple/upload.cpp": 1
+    "src/models/qwen4/ple/upload.cpp": 1
   }
 }

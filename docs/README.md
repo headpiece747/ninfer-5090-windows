@@ -87,6 +87,6 @@ contracts; they are what a later reader needs in order to check a claim instead 
 | [`features/`](features/) | design notes for runtime work this port carries, including the weight-only NVFP4 DFlash2 runtime and the MSVC test-portability change |
 | [`upstream-reports/`](upstream-reports/) | what this port reported or considered reporting upstream, and the fork-divergence record |
 
-Qwen3.8-Flash-Next is the Qwen4Exp instance; Qwen3.8-27B uses the Qwen3.5 architecture; Inkling-2-Mini uses Inkling2.
+Qwen4-35B-A3B and Qwen3.8-Flash-Next share the unified Qwen4 architecture; Qwen3.8-27B uses the Qwen3.5 architecture; Inkling-2-Mini uses Inkling2.
 The model references own mathematical and stored-representation facts, and the execution reference
 owns integrated support and its limits. Concrete Op contracts live in `include/ninfer/ops/`.

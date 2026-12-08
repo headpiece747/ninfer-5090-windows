@@ -227,6 +227,12 @@ auto release_key(const RecordRelease& value) {
                       value.allocation.index, value.allocation.generation);
 }
 
+bool is_normalized_releases(std::span<const RecordRelease> records) noexcept {
+    for (std::size_t i = 1; i < records.size(); ++i)
+        if (!(release_key(records[i - 1]) < release_key(records[i]))) return false;
+    return true;
+}
+
 std::vector<RecordRelease> normalized_releases(std::span<const RecordRelease> records) {
     std::vector<RecordRelease> result(records.begin(), records.end());
     const auto less = [](const auto& left, const auto& right) {
@@ -236,6 +242,13 @@ std::vector<RecordRelease> normalized_releases(std::span<const RecordRelease> re
         std::sort(result.begin(), result.end(), less);
     result.erase(std::unique(result.begin(), result.end()), result.end());
     return result;
+}
+
+std::span<const RecordRelease> normalized_release_view(std::span<const RecordRelease> records,
+                                                       std::vector<RecordRelease>& storage) {
+    if (is_normalized_releases(records)) return records;
+    storage = normalized_releases(records);
+    return storage;
 }
 } // namespace
 
@@ -317,12 +330,29 @@ bool ContextReleaseSet::operator==(const ContextReleaseSet& other) const {
            equal_release(catalog, other.catalog);
 }
 
+void ContextReleaseSet::clear() noexcept {
+    records.clear();
+    states.clear();
+    pages.clear();
+    histories.clear();
+    catalog.clear();
+}
+
 void ContextReleaseSet::normalize() {
     normalize_release(records);
     normalize_release(states);
     normalize_release(pages);
     normalize_release(histories);
     normalize_release(catalog);
+}
+
+void ContextReleaseSet::append(const ContextReleaseSet& other) {
+    if (this == &other || other.empty()) return;
+    records.insert(records.end(), other.records.begin(), other.records.end());
+    states.insert(states.end(), other.states.begin(), other.states.end());
+    pages.insert(pages.end(), other.pages.begin(), other.pages.end());
+    histories.insert(histories.end(), other.histories.begin(), other.histories.end());
+    catalog.insert(catalog.end(), other.catalog.begin(), other.catalog.end());
 }
 
 void ContextReleaseSet::merge(const ContextReleaseSet& other) {
@@ -504,6 +534,137 @@ ContextAssessment ContextDirectory::assess(const ContextDemand& demand,
     return assess_impl(demand, released, nullptr);
 }
 
+std::optional<ContextDemand> ContextDirectory::watermark_demand(const ContextAssessment& assessment,
+                                                                std::uint32_t active_lanes) const {
+    if (assessment.status != ContextAvailability::NeedsReclaim || assessment.metadata_shortage ||
+        assessment.demand.empty() || !assessment.demand.uses_memory(ContextMemory::Device))
+        return std::nullopt;
+    std::vector<std::uint32_t> shortfall_ranks;
+    for (const auto& dom : assessment.placement.domains) {
+        if (dom.domain.memory == ContextMemory::Device &&
+            dom.placement.status != PoolAvailability::Ready)
+            shortfall_ranks.push_back(dom.domain.rank);
+    }
+    if (shortfall_ranks.empty()) return std::nullopt;
+    const auto is_shortfall = [&](std::uint32_t rank) {
+        return std::find(shortfall_ranks.begin(), shortfall_ranks.end(), rank) !=
+               shortfall_ranks.end();
+    };
+    const auto rank_spec = [&](std::uint32_t rank) -> const ContextRankSpec* {
+        for (const auto& r : spec_.ranks)
+            if (r.rank == rank) return &r;
+        return nullptr;
+    };
+
+    std::size_t device_items = 0;
+    for (const auto& item : assessment.demand.items) {
+        if (const auto* st = std::get_if<StateDemand>(&item)) {
+            if (st->memory == ContextMemory::Device && st->count > 0) ++device_items;
+        } else {
+            const auto& hd = std::get<HistoryDemand>(item);
+            for (const auto& rd : hd.records)
+                if (rd.memory == ContextMemory::Device && rd.count > 0) ++device_items;
+        }
+    }
+    if (!device_items) return std::nullopt;
+
+    ContextDemand expanded = assessment.demand;
+    bool changed           = false;
+    const auto lanes       = std::max<std::uint32_t>(1, active_lanes);
+    for (auto& item : expanded.items) {
+        if (auto* st = std::get_if<StateDemand>(&item)) {
+            if (st->memory != ContextMemory::Device || !st->count) continue;
+            const auto all_ranks = states_.ranks(st->variant);
+            const auto& ranks    = st->ranks.empty() ? all_ranks : st->ranks;
+            std::size_t cap      = SIZE_MAX;
+            bool touches_short   = false;
+            for (const auto rank : ranks) {
+                if (!is_shortfall(rank)) continue;
+                touches_short     = true;
+                const auto* rspec = rank_spec(rank);
+                if (!rspec || !rspec->device_bytes) {
+                    cap = 0;
+                    break;
+                }
+                const auto img_bytes = states_.image_bytes(rank, st->variant);
+                const auto total_st  = img_bytes ? (rspec->device_bytes / img_bytes) : 0;
+                const auto local_cap =
+                    total_st >= 16U ? std::clamp<std::size_t>((total_st * 5U) / 100U, 2U, 6U) : 0U;
+                cap = std::min(cap, local_cap);
+            }
+            if (!touches_short || cap == SIZE_MAX) continue;
+            const auto desired = std::max<std::size_t>(
+                st->count, std::min<std::size_t>(6U, std::max<std::size_t>(4U, lanes)));
+            const auto target = std::min(cap, desired);
+            if (target > st->count) {
+                if (!st->logical_count) st->logical_count = st->count;
+                st->count = static_cast<std::uint32_t>(target);
+                changed   = true;
+            }
+        } else {
+            auto& hd        = std::get<HistoryDemand>(item);
+            const auto& lay = pool(hd.pool_id).pages().layout();
+            for (auto& rd : hd.records) {
+                if (rd.memory != ContextMemory::Device || !rd.count) continue;
+                std::size_t cap     = SIZE_MAX;
+                std::size_t desired = 64U;
+                bool touches_short  = false;
+                for (const auto& part : lay.parts) {
+                    if (!rd.ranks.empty() &&
+                        std::find(rd.ranks.begin(), rd.ranks.end(), part.rank) == rd.ranks.end())
+                        continue;
+                    if (!is_shortfall(part.rank)) continue;
+                    touches_short     = true;
+                    const auto* rspec = rank_spec(part.rank);
+                    if (!rspec || !rspec->device_bytes || !part.record.bytes) {
+                        cap = 0;
+                        break;
+                    }
+                    const auto total_pages = rspec->device_bytes / part.record.bytes;
+                    const auto local_cap   = (total_pages * 5U) / 100U;
+                    cap                    = std::min(cap, local_cap);
+                    const auto blk_bytes =
+                        records_.pool({part.rank, ContextMemory::Device}).usage().block_bytes;
+                    const auto blk_pages = std::max<std::size_t>(1U, blk_bytes / part.record.bytes);
+                    desired              = std::max(desired, blk_pages);
+                }
+                if (!touches_short || cap == SIZE_MAX) continue;
+                desired           = std::max<std::size_t>(desired, 32ULL * lanes);
+                const auto target = std::min(cap, desired);
+                if (target > rd.count) {
+                    rd.count = static_cast<std::uint32_t>(target);
+                    changed  = true;
+                }
+            }
+        }
+    }
+    if (!changed) return std::nullopt;
+    const auto probe = assess(expanded);
+    if (probe.status != ContextAvailability::NeedsReclaim || probe.metadata_shortage)
+        return std::nullopt;
+    return expanded;
+}
+
+bool ContextDirectory::device_needs_proactive_demote() const noexcept {
+    if (!has_host_context() || failed_ || maintenance_active_ || maintenance_requested_)
+        return false;
+    for (const auto& rank : spec_.ranks) {
+        if (!rank.device_bytes || !rank.host_bytes) continue;
+        const auto dev  = records_.pool({rank.rank, ContextMemory::Device}).usage();
+        const auto host = records_.pool({rank.rank, ContextMemory::Host}).usage();
+        if (!dev.block_bytes || dev.capacity_bytes < 8ULL * dev.block_bytes) continue;
+        const auto host_free     = host.free_block_bytes + host.free_class_bytes;
+        const auto min_host_free = std::max<std::size_t>(
+            host.block_bytes, std::min<std::size_t>(host.capacity_bytes / 10U, 16ULL << 20));
+        if (host_free < min_host_free) continue;
+        const auto dev_free = dev.free_block_bytes + dev.free_class_bytes;
+        const auto low_watermark =
+            std::max<std::size_t>(dev.capacity_bytes / 20U, 2ULL * dev.block_bytes);
+        if (dev_free < low_watermark) return true;
+    }
+    return false;
+}
+
 ContextAssessment ContextDirectory::assess_impl(const ContextDemand& demand,
                                                 const ContextReleaseSet& released,
                                                 OptionalAdmissionWork* immediate,
@@ -523,9 +684,10 @@ ContextAssessment ContextDirectory::assess_impl(const ContextDemand& demand,
         return result;
     }
     const auto requests = record_demand(demand);
-    const auto releases = normalized_releases(released.records);
-    result.placement = immediate ? records_.assess_immediate(requests, immediate->physical_classes)
-                                 : records_.assess(requests, releases);
+    std::vector<RecordRelease> normalized_storage;
+    const auto releases = normalized_release_view(released.records, normalized_storage);
+    result.placement    = immediate ? records_.assess_immediate(requests, immediate->physical_classes)
+                                    : records_.assess(requests, releases);
     if (immediate && !result.placement.ready()) {
         result.status = ContextAvailability::NeedsReclaim;
         return result;
@@ -590,12 +752,14 @@ ContextAssessment ContextDirectory::assess_impl(const ContextDemand& demand,
         result.metadata_required_bytes += *bytes;
     }
     std::size_t catalog_bytes = 0;
-    std::vector<const MetadataCatalog*> catalogs;
-    for (const auto& value : released.catalog)
-        if (std::find(catalogs.begin(), catalogs.end(), value.catalog) == catalogs.end()) {
-            catalogs.push_back(value.catalog);
-            catalog_bytes += value.catalog->released_metadata(released.catalog);
-        }
+    if (result.metadata_required_bytes > metadata_.available()) {
+        std::vector<const MetadataCatalog*> catalogs;
+        for (const auto& value : released.catalog)
+            if (std::find(catalogs.begin(), catalogs.end(), value.catalog) == catalogs.end()) {
+                catalogs.push_back(value.catalog);
+                catalog_bytes += value.catalog->released_metadata(released.catalog);
+            }
+    }
     if (result.metadata_required_bytes > metadata_.available() + catalog_bytes) {
         if (immediate) {
             result.status           = ContextAvailability::NeedsReclaim;
@@ -717,15 +881,18 @@ ContextDirectory::reserve_assessed(const ContextDemand& demand, OptionalAdmissio
 }
 
 std::size_t ContextDirectory::released_bytes(const ContextReleaseSet& release) const {
-    std::size_t bytes = 0;
-    for (const auto& record : normalized_releases(release.records))
+    std::vector<RecordRelease> normalized_storage;
+    const auto records = normalized_release_view(release.records, normalized_storage);
+    std::size_t bytes  = 0;
+    for (const auto& record : records)
         bytes += records_.pool(record.domain).resolve(record.allocation).bytes;
     return bytes;
 }
 
 std::size_t ContextDirectory::useful_release_bytes(const ContextReleaseSet& release,
                                                    const ContextAssessment& assessment) const {
-    const auto records = normalized_releases(release.records);
+    std::vector<RecordRelease> normalized_storage;
+    const auto records = normalized_release_view(release.records, normalized_storage);
     std::size_t useful = 0;
     for (const auto& domain : assessment.placement.domains) {
         if (!domain.placement.reclaim_bytes) continue;
@@ -751,7 +918,8 @@ runtime::ContextReleaseMeasure
 ContextDirectory::release_measure(const ContextReleaseSet& release,
                                   const ContextAssessment& assessment) const {
     runtime::ContextReleaseMeasure result;
-    const auto records = normalized_releases(release.records);
+    std::vector<RecordRelease> normalized_storage;
+    const auto records = normalized_release_view(release.records, normalized_storage);
     for (const auto& domain : assessment.placement.domains) {
         if (domain.placement.status == PoolAvailability::Ready) continue;
         std::uint64_t bytes = 0;
@@ -772,12 +940,18 @@ ContextReleaseSet ContextDirectory::state_release(StateId image) const {
 
 ContextReleaseSet ContextDirectory::page_release(PageId page) const {
     ContextReleaseSet result;
-    result.pages.push_back(page);
-    for (const auto memory : {ContextMemory::Device, ContextMemory::Host}) {
-        const auto records = pool(page.pool_id).pages().records(page, memory);
-        result.records.insert(result.records.end(), records.begin(), records.end());
-    }
+    append_page_release(page, result);
     return result;
+}
+
+void ContextDirectory::append_page_release(PageId page, ContextReleaseSet& out) const {
+    out.pages.push_back(page);
+    pool(page.pool_id).pages().append_all_records(page, out.records);
+}
+
+void ContextDirectory::append_page_device_records(PageId page,
+                                                  std::vector<RecordRelease>& out) const {
+    pool(page.pool_id).pages().append_records(page, ContextMemory::Device, out);
 }
 
 ContextDemand ContextDirectory::host_demand(const HostWriteRequirements& write) const {
@@ -1177,10 +1351,9 @@ void ContextTransaction::update_mapping(PageDirectory& pages, TableRow row, std:
         MappingUpdate update{row.pool_id, static_cast<std::int32_t>(row.index), begin, {}};
         update.offsets.reserve(logical.size());
         for (const auto page : logical) {
-            const auto ranks = pages.ranks(page);
-            update.offsets.push_back(std::find(ranks.begin(), ranks.end(), part.rank) == ranks.end()
-                                         ? -1
-                                         : pages.prepared_physical(page, part.rank).offset);
+            update.offsets.push_back(pages.has_rank(page, part.rank)
+                                         ? pages.prepared_physical(page, part.rank).offset
+                                         : -1);
         }
         mutable_actions(part.rank).operations.emplace_back(std::move(update));
     }

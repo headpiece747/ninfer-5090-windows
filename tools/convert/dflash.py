@@ -11,19 +11,25 @@ def draft_config(raw: dict, target: dict, backend: str) -> dict:
     expect_value(raw, "model_type", "qwen3", backend)
     expect_value(raw, "hidden_act", "silu", backend)
     expect_value(raw, "attention_bias", False, backend)
-    # `is_causal` is REQUIRED here, not merely checked when present. The runtime applies one
-    # causality to the whole draft stack, so a checkpoint that omits the key leaves the converter
-    # assuming a uniformity it cannot verify: DFlash v1's published config omits it and describes
-    # five causal draft layers against one non-causal, so the assumption produces a silently wrong
-    # drafter. A config this layer cannot represent is refused rather than converted.
-    expect_value(raw, "is_causal", False, backend, required=True)
+    if backend == "dflash":
+        expect_value(raw, "is_causal", False, backend, required=True)
+        is_causal = False
+    else:
+        if "is_causal" not in raw:
+            raise ValueError(f"{backend}.is_causal: missing required boolean")
+        is_causal = raw["is_causal"]
+        if type(is_causal) is not bool:
+            raise ValueError(f"{backend}.is_causal: expected boolean, got {is_causal!r}")
     for key, value in (
         ("hidden_size", target["hidden_size"]),
         ("vocab_size", target["vocab_size"]),
-        ("num_target_layers", target["num_hidden_layers"]),
     ):
         expect_value(raw, key, value, backend)
+    if raw.get("num_target_layers") is not None:
+        expect_value(raw, "num_target_layers", target["num_hidden_layers"], backend)
     result: dict[str, Any] = {"architectures": [architecture], "model_type": "qwen3"}
+    if is_causal:
+        result["is_causal"] = True
     for key in (
         "intermediate_size",
         "num_attention_heads",

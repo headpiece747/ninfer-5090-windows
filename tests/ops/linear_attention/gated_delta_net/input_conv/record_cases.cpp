@@ -27,6 +27,21 @@ void append_batch_cases(std::vector<RecordCase>& result, Profile profile) {
 std::vector<RecordCase> cases(Profile p) {
     using Policy = ops::LinearPolicy;
     std::vector<RecordCase> result;
+    if (p.format == QType::FP8_E4M3FN_ROW_BF16 && p.hidden == 2048) {
+        for (const int t : {2, 3, 4, 5, 6, 7, 8, 9, 16}) result.push_back({t, 1, {}, 1791U + t});
+        result.push_back({6, 1, {3}, 1832U, Policy::AllowA8});
+        result.push_back({4, 2, {4, 0}, 1811U});
+        result.push_back({8, 4, {8, 0, 7, 3}, 1812U, Policy::AllowA8});
+        result.push_back({16, 8, {16, 13, 0, 9, 8, 5, 3, 1}, 1813U, Policy::AllowA8});
+        for (int t = 2; t <= (NINFER_TARGET_SPARK ? 8 : 7); ++t)
+            result.push_back({t, 1, {t - 1}, 1900U + t, Policy::AllowA8, true});
+        result.push_back({3, 2, {3, 0}, 1941U, Policy::AllowA8, true});
+        result.push_back({2, 32, ragged(2, 32), 1942U, Policy::AllowA8, true});
+        result.push_back({16, 9, ragged(16, 9), 1943U, Policy::AllowA8, true});
+        if (NINFER_TARGET_SPARK) result.push_back({4, 16, ragged(4, 16), 1944U, Policy::A16Only});
+        append_batch_cases(result, p);
+        return result;
+    }
     if (p.qk_rows == 1024) {
         for (int b = 1; b <= 8; ++b)
             for (int t = 2; t <= 16; ++t) {
@@ -99,6 +114,7 @@ int main(int argc, char** argv) {
     });
 #endif
     std::vector<Profile> selected_profiles(std::begin(profiles), std::end(profiles));
+    selected_profiles.push_back(fp8_n12288_k2048);
 #if NINFER_TARGET_SPARK
     selected_profiles.push_back(local_profile);
 #endif
@@ -110,6 +126,7 @@ int main(int argc, char** argv) {
                              std::to_string(profile.hidden) + "/w" + std::to_string(c.width) +
                              "/b" + std::to_string(c.batch) + "/" + policy_name(c.policy) +
                              "/valid";
+            if (c.combined) id += "/control";
             for (int v : c.valid) id += "_" + std::to_string(v);
             const bool graph = c.width == 2 || (c.width == 4 && c.batch == 8) || c.width == 9 ||
                                c.width == 10 || c.width == 16;

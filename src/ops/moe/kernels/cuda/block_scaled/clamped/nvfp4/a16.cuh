@@ -14,7 +14,8 @@
 namespace ninfer::ops::detail::moe_cuda::block_scaled::clamped::nvfp4::a16 {
 
 template <int Intermediate, bool Gate, int Rows, int Columns, int KStep, int Stages,
-          bool Fp16 = false, bool RegisterPipeline = false, int Hidden = kHidden>
+          bool Fp16 = false, bool RegisterPipeline = false, int Hidden = kHidden,
+          bool Compensated = true>
 struct Schedule {
     static constexpr int intermediate = Intermediate, hidden = Hidden;
     static constexpr bool gate = Gate;
@@ -25,7 +26,7 @@ struct Schedule {
     static constexpr int mma_tokens         = Columns / 8;
     static constexpr bool fp16_product      = Fp16;
     static constexpr bool bf16_weights      = Gate || !Fp16;
-    static constexpr int planes             = Gate || Fp16 ? 1 : 2;
+    static constexpr int planes             = Gate || Fp16 || !Compensated ? 1 : 2;
     static constexpr bool register_pipeline = RegisterPipeline;
 };
 
@@ -37,16 +38,18 @@ struct Tile {
     int sources[S::columns];
 };
 
-template <bool Fp16>
+template <bool Fp16, bool Compensated = true>
 __device__ __forceinline__ void store_product(A16Product product, std::int64_t offset,
                                               float value) {
     if constexpr (Fp16) {
         reinterpret_cast<float*>(product.values)[offset] = value;
     } else {
-        const auto high = __float2bfloat16_rn(value);
-        const auto low  = __float2bfloat16_rn(value - __bfloat162float(high));
-        reinterpret_cast<__nv_bfloat16*>(product.values)[offset]   = high;
-        reinterpret_cast<__nv_bfloat16*>(product.residual)[offset] = low;
+        const auto high                                          = __float2bfloat16_rn(value);
+        reinterpret_cast<__nv_bfloat16*>(product.values)[offset] = high;
+        if constexpr (Compensated) {
+            const auto low = __float2bfloat16_rn(value - __bfloat162float(high));
+            reinterpret_cast<__nv_bfloat16*>(product.residual)[offset] = low;
+        }
     }
 }
 
@@ -207,7 +210,7 @@ __device__ __forceinline__ void stage(Tile<S>& tile, int slot, int kt, int row0,
                     k;
                 common::cp_async_zfill<16>(tile.inputs[slot][0] + destination,
                                            product.values + offset, source >= 0 ? 16 : 0);
-                if constexpr (!S::fp16_product)
+                if constexpr (S::planes == 2)
                     common::cp_async_zfill<16>(tile.inputs[slot][1] + destination,
                                                product.residual + offset, source >= 0 ? 16 : 0);
             }
@@ -355,21 +358,25 @@ contract(Tile<S>& tile, int row0, common::Nvfp4MultiplierMatrix weight, const __
 
 template <int Intermediate, bool Gate, int Rows, int Columns, int KStep, int Stages,
           bool Compressed, bool Fp16 = false, bool RegisterPipeline = false, int Hidden = kHidden,
-          class Activation = ClampedActivation>
+          class Activation = ClampedActivation, bool Divisors = false, bool Compensated = true,
+          int TopK = kTopK, bool ClampTileLoad = false>
 __global__ __launch_bounds__(
-    Schedule<Intermediate, Gate, Rows, Columns, KStep, Stages, Fp16>::threads,
+    Schedule<Intermediate, Gate, Rows, Columns, KStep, Stages, Fp16, RegisterPipeline, Hidden,
+             Compensated>::threads,
     Fp16&& Rows == 128 && Columns == 64 && KStep == 128 && Stages == 1
         ? 3
         : 0) void grouped(const __nv_bfloat16* __restrict__ x, ExpertMatrixDeviceView bank,
                           Groups groups, A16Product product, float* __restrict__ contributions,
                           const float* __restrict__ coefficients, float* __restrict__ sum,
                           int job_columns, Activation activation, int minimum_load,
-                          int maximum_load, int row_window, Nvfp4A16Dispatch dispatch) {
-    using S =
-        Schedule<Intermediate, Gate, Rows, Columns, KStep, Stages, Fp16, RegisterPipeline, Hidden>;
+                          int maximum_load, int row_window, Nvfp4A16Dispatch dispatch,
+                          const int* selected = nullptr, int a16_route = 0) {
+    using S = Schedule<Intermediate, Gate, Rows, Columns, KStep, Stages, Fp16, RegisterPipeline,
+                       Hidden, Compensated>;
     static_assert(Rows == 64 || Rows == 128);
     static_assert(KStep == 64 || KStep == 128);
     static_assert(S::k % KStep == 0 && S::k / KStep >= Stages);
+    if (selected && *selected != a16_route) return;
     const int cohort = Fp16 ? dispatch.cohort_load(groups.load_range[0], groups.load_range[1]) : 0;
     if (cohort) {
         if (cohort <= minimum_load || cohort > maximum_load) return;
@@ -377,7 +384,8 @@ __global__ __launch_bounds__(
                (groups.load_range[1] <= minimum_load || groups.load_range[0] > maximum_load)) {
         return;
     }
-    const int subtiles      = (min(job_columns, maximum_load) + Columns - 1) / Columns;
+    const int tile_load = ClampTileLoad ? min(maximum_load, groups.load_range[1]) : maximum_load;
+    const int subtiles  = (min(job_columns, tile_load) + Columns - 1) / Columns;
     constexpr int row_tiles = (Gate ? Intermediate : Hidden) / S::feature_rows;
     auto& tile     = *reinterpret_cast<Tile<S>*>(common::shared_storage<sizeof(Tile<S>)>());
     const int lane = threadIdx.x % 32, wm = threadIdx.x / 32;
@@ -399,15 +407,27 @@ __global__ __launch_bounds__(
         if (load <= minimum_load || load > maximum_load) continue;
         const int begin = start + groups.job_columns[job] + subtile * Columns;
         if (begin >= end) continue;
-        const auto weight = common::nvfp4_mul_expert_matrix(bank, expert);
-        if (!weight.valid) continue;
+        const int row0 = row_tile * S::feature_rows;
+        auto weight    = common::nvfp4_mul_expert_matrix(bank, expert);
+        if (!weight.valid) {
+            if constexpr (Gate) {
+                const int live = min(Columns, end - begin);
+                for (int i = threadIdx.x; i < live * S::feature_rows; i += S::threads) {
+                    const int column = begin + i / S::feature_rows;
+                    const int row    = row0 + i % S::feature_rows;
+                    store_product<Fp16, Compensated>(
+                        product, std::int64_t(column) * Intermediate + row, 0.F);
+                }
+            }
+            continue;
+        }
+        if constexpr (Divisors) weight.multiplier = 1.F / weight.multiplier;
         for (int column = threadIdx.x; column < Columns; column += S::threads) {
             const int packed = begin + column;
             tile.sources[column] =
-                packed < end ? (Gate ? groups.assignments[packed] / kTopK : packed) : -1;
+                packed < end ? (Gate ? groups.assignments[packed] / TopK : packed) : -1;
         }
         __syncthreads();
-        const int row0 = row_tile * S::feature_rows;
         float acc[2][S::mma_tokens][4]{};
         contract<S, Compressed>(tile, row0, weight, x, product, min(Columns, end - begin), acc);
 #pragma unroll
@@ -423,8 +443,8 @@ __global__ __launch_bounds__(
                         const float gate  = acc[0][n][t + 2 * half] * weight.multiplier;
                         const float up    = acc[1][n][t + 2 * half] * weight.multiplier;
                         const float value = activation(gate, up);
-                        store_product<Fp16>(product, std::int64_t(column + t) * Intermediate + r,
-                                            value);
+                        store_product<Fp16, Compensated>(
+                            product, std::int64_t(column + t) * Intermediate + r, value);
                     }
                 }
             } else {
@@ -435,7 +455,7 @@ __global__ __launch_bounds__(
                     const float inverse  = product_inverse<Intermediate, Fp16>(product, column + t);
                     const float coefficient  = sum ? coefficients[assignment] : 1.F;
                     const float factor       = weight.multiplier * coefficient;
-                    float* destination       = sum ? sum + std::int64_t(assignment / kTopK) * Hidden
+                    float* destination       = sum ? sum + std::int64_t(assignment / TopK) * Hidden
                                                    : contributions + std::int64_t(column + t) * Hidden;
                     constexpr bool softcap   = std::is_same_v<Activation, SoftcappedActivation>;
                     const bool finite_factor = !softcap || isfinite(factor);
@@ -491,7 +511,7 @@ __device__ __forceinline__ void decode_group(common::Nvfp4MultiplierMatrix matri
 }
 
 template <int Intermediate, int MaxColumns, bool Fp16 = false, int Hidden = kHidden,
-          class Activation = ClampedActivation>
+          class Activation = ClampedActivation, int TopK = kTopK>
 __global__ __launch_bounds__(128) void vector_gate(const __nv_bfloat16* __restrict__ x,
                                                    ExpertMatrixDeviceView bank, Groups groups,
                                                    A16Product product,
@@ -517,7 +537,7 @@ __global__ __launch_bounds__(128) void vector_gate(const __nv_bfloat16* __restri
 #pragma unroll
             for (int col = 0; col < MaxColumns; ++col) {
                 if (begin + col >= end) continue;
-                const int token = groups.assignments[begin + col] / kTopK;
+                const int token = groups.assignments[begin + col] / TopK;
                 const auto first =
                     common::load_vec<uint4>(x + std::int64_t(token) * Hidden + group * 16);
                 const auto second =
@@ -546,7 +566,7 @@ __global__ __launch_bounds__(128) void vector_gate(const __nv_bfloat16* __restri
 }
 
 template <int Intermediate, int MaxColumns, bool Fp16 = false, int Hidden = kHidden,
-          class Activation = ClampedActivation>
+          class Activation = ClampedActivation, int TopK = kTopK>
 __global__ __launch_bounds__(128) void vector_down(ExpertMatrixDeviceView bank, Groups groups,
                                                    A16Product product,
                                                    float* __restrict__ contributions,
@@ -675,7 +695,7 @@ __global__ __launch_bounds__(128) void vector_down(ExpertMatrixDeviceView bank, 
                             if (!isfinite(weight.multiplier * coefficient))
                                 weighted =
                                     scale_accumulator_wide(dot, weight.multiplier, coefficient);
-                        atomicAdd(sum + std::int64_t(assignment / kTopK) * Hidden + rows[r],
+                        atomicAdd(sum + std::int64_t(assignment / TopK) * Hidden + rows[r],
                                   weighted);
                     } else {
                         contributions[std::int64_t(begin + col) * Hidden + rows[r]] = value;

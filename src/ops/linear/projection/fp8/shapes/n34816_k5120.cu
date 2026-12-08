@@ -69,7 +69,7 @@ void launch_a8(const Tensor& x, const Weight& weight, Tensor& out, Fp8A8Workspac
 
 bool uses_a8(std::int32_t, std::int32_t max_tokens) { return max_tokens >= 5; }
 
-std::size_t partial_capacity_bytes(std::int32_t max_tokens) {
+std::size_t partial_capacity_bytes(std::int32_t, std::int32_t max_tokens) {
     // CORRECTED 2026-10-02. An earlier version of this function claimed the split could NEVER engage
     // for this shape and returned 0 at every token count, guarded by a static_assert. That was wrong,
     // and the full suite caught it: ninfer_linear_fp8_a8_test threw "FP8 TMA split-K requires aligned

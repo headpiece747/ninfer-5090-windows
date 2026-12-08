@@ -3,6 +3,7 @@
 // Graph/eager timing and cache conditioning use the shared Op measurement harness.
 #include "ops/linear_attention/gated_delta_net/recurrence/plan.h"
 #include "core/buffer.h"
+#include "core/platform.h"
 #include "ninfer/ops/gated_delta_net.h"
 #include "ninfer/ops/l2norm.h"
 #include "op_measurement.cuh"
@@ -64,8 +65,12 @@ gdn::Traffic prepare_traffic(const Problem& p) {
     gdn::Traffic result;
     result.logical                  = {2 * p.qk_bytes() + 2 * p.gate_bytes(), packet_bytes(p)};
     result.workspace_requests.write = packet_bytes(p);
-    result.modeled_request_bytes    = 2 * p.qk_bytes() * (p.value_heads / p.qk_heads) +
-                                   2 * p.gate_bytes() + result.workspace_requests.write;
+    result.modeled_request_bytes =
+        2 * p.qk_bytes() *
+            (gated_delta_net_detail::uses_register_direct(p.qk_heads, p.value_heads)
+                 ? 1
+                 : p.value_heads / p.qk_heads) +
+        2 * p.gate_bytes() + result.workspace_requests.write;
     result.active_rows  = p.batch;
     result.valid_tokens = p.tokens * p.batch;
     return result;
@@ -385,28 +390,31 @@ int main(int argc, char** argv) {
                 auto options             = requested;
                 options.timing.execution = execution;
                 options.timing.cache     = cache;
-                for (const int t : options.tokens) {
-                    const auto rows =
-                        options.mode == Mode::BatchUpdate
-                            ? run_batch_update(options, t, flush, device.execution_view())
-                            : run_prefill(options, t, flush, device.execution_view());
-                    for (const auto& r : rows) {
-                        measurement::Row row;
-                        row.op              = r.implementation;
-                        row.tokens          = t;
-                        row.batch           = options.batch;
-                        row.qk_heads        = options.qk_heads;
-                        row.value_heads     = options.value_heads;
-                        row.workspace_bytes = r.workspace_bytes;
-                        row.workspace_peak  = r.workspace_peak;
-                        const auto extra =
-                            std::string(r.normalization) + "," + std::to_string(r.full_chunks) +
-                            "," + std::to_string(r.tail_tokens) + "," +
-                            std::to_string(r.value_tile) + "," +
-                            std::string(ragged::state_form_name(options.state_form)) + "," +
-                            state_dtype_name(options.state_dtype) + "," +
-                            r.traffic.csv(r.measured.gpu.median_us);
-                        csv.write(row, r.measured, execution, cache, extra);
+                for (int batch : options.batches) {
+                    options.batch = batch;
+                    for (const int t : options.tokens) {
+                        const auto rows =
+                            options.mode == Mode::BatchUpdate
+                                ? run_batch_update(options, t, flush, device.execution_view())
+                                : run_prefill(options, t, flush, device.execution_view());
+                        for (const auto& r : rows) {
+                            measurement::Row row;
+                            row.op              = r.implementation;
+                            row.tokens          = t;
+                            row.batch           = options.batch;
+                            row.qk_heads        = options.qk_heads;
+                            row.value_heads     = options.value_heads;
+                            row.workspace_bytes = r.workspace_bytes;
+                            row.workspace_peak  = r.workspace_peak;
+                            const auto extra =
+                                std::string(r.normalization) + "," + std::to_string(r.full_chunks) +
+                                "," + std::to_string(r.tail_tokens) + "," +
+                                std::to_string(r.value_tile) + "," +
+                                std::string(ragged::state_form_name(options.state_form)) + "," +
+                                state_dtype_name(options.state_dtype) + "," +
+                                r.traffic.csv(r.measured.gpu.median_us);
+                            csv.write(row, r.measured, execution, cache, extra);
+                        }
                     }
                 }
             }

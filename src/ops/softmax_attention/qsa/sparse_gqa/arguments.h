@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/platform.h"
 #include "ops/softmax_attention/qsa/geometry.h"
 #include <cuda_bf16.h>
 #include <cuda_fp16.h>
@@ -7,6 +8,8 @@
 #include <type_traits>
 
 namespace ninfer::ops::detail::qsa {
+
+using EightHeadGeometry = HeadGeometry<16, 2>;
 
 enum class SparseGqaWarpSplit { Sequence, Output };
 
@@ -21,6 +24,38 @@ struct SparseGqaWork {
     int count, complete, size, tiles, splits;
 };
 
+// One descriptor covers eight adjacent queries. Each byte of membership selects
+// the queries that consume the corresponding token of the four-token block.
+struct SparseGqaUnionTile {
+    static constexpr int queries = 8, capacity = 1280;
+    static constexpr int dense = -2, fallback = -1, sub4 = -3;
+    int count;
+    unsigned live;
+#if NINFER_TARGET_SPARK
+    int sub_count[2];
+#endif
+
+    struct Block {
+        int id;
+        unsigned membership;
+    };
+
+#if NINFER_TARGET_SPARK
+    Block blocks[2 * capacity];
+#else
+    Block blocks[capacity];
+#endif
+};
+
+// Short rectangular calls tile within each request so odd verify widths can reuse KV.
+__host__ __device__ constexpr int sparse_gqa_union_groups(int tokens) {
+    return 1 + (tokens - 1) / SparseGqaUnionTile::queries;
+}
+
+__host__ __device__ constexpr bool sparse_gqa_union_rows(int tokens) {
+    return tokens <= 2 * SparseGqaUnionTile::queries && tokens % SparseGqaUnionTile::queries != 0;
+}
+
 struct SparseGqaArguments {
     const __nv_bfloat16 *query, *gate;
     __nv_bfloat16* out;
@@ -32,8 +67,9 @@ struct SparseGqaArguments {
     float *numerator, *maximum, *sum;
     int tokens, batch, splits, key_rows;
     std::int64_t begin;
-    int min_split_tiles = 1;
-    bool direct_single  = false;
+    int min_split_tiles             = 1;
+    bool direct_single              = false;
+    SparseGqaUnionTile* union_tiles = nullptr;
 
     __device__ int table_row(std::int64_t q) const { return table_rows[q / tokens]; }
 
@@ -70,7 +106,7 @@ struct SparseGqaArguments {
 struct RaggedSparseGqaArguments : SparseGqaArguments {
     const int* token_to_seq;
     int window_queries;
-    bool adjacent_splits;
+    bool adjacent_splits = false;
 
     __device__ int table_row(std::int64_t q) const { return table_rows[token_to_seq[q]]; }
 
@@ -90,37 +126,71 @@ template <bool Ragged>
 using SparseGqaInput = std::conditional_t<Ragged, RaggedSparseGqaArguments, SparseGqaArguments>;
 
 // Head geometry stays constant through the contraction and output address calculations.
-template <int KvHeads, bool Ragged = false>
+template <class Geometry, bool Ragged = false>
 struct SparseGqaKernelArguments : SparseGqaInput<Ragged> {
-    static constexpr int kv_heads = KvHeads, query_heads = HeadGeometry<KvHeads>::query_heads,
-                         ratio = HeadGeometry<KvHeads>::ratio;
+    static constexpr int kv_heads    = Geometry::kv_heads;
+    static constexpr int query_heads = Geometry::query_heads;
+    static constexpr int ratio       = Geometry::ratio;
 
-    __device__ static unsigned group_query(unsigned x) { return x / kv_heads; }
+    __host__ __device__ bool union_rows() const {
+        return !Ragged && sparse_gqa_union_rows(this->tokens);
+    }
 
-    __device__ static unsigned group_head(unsigned x) { return x % kv_heads; }
+    __device__ int union_start(int group) const {
+        constexpr int width = SparseGqaUnionTile::queries;
+        if (!union_rows()) return group * width;
+        const int groups = sparse_gqa_union_groups(this->tokens);
+        return group / groups * this->tokens + (group % groups) * width;
+    }
 
-    __device__ static unsigned head_query(unsigned x) { return x / query_heads; }
+    __device__ int union_group(int offset) const {
+        constexpr int width = SparseGqaUnionTile::queries;
+        if (!union_rows()) return offset / width;
+        return offset / this->tokens * sparse_gqa_union_groups(this->tokens) +
+               offset % this->tokens / width;
+    }
 
-    __device__ static unsigned head_index(unsigned x) { return x % query_heads; }
+    __device__ bool union_is_fallback(int offset) const {
+        const int group  = union_group(offset);
+        const auto& tile = this->union_tiles[group];
+        if (tile.count == SparseGqaUnionTile::fallback) return true;
+#if NINFER_TARGET_SPARK
+        if (tile.count == SparseGqaUnionTile::sub4) {
+            const int local = offset - union_start(group);
+            return tile.sub_count[local >> 2] == SparseGqaUnionTile::fallback;
+        }
+#endif
+        return false;
+    }
+
+    __device__ static unsigned group_query(unsigned x) { return x / Geometry::kv_heads; }
+
+    __device__ static unsigned group_head(unsigned x) { return x % Geometry::kv_heads; }
+
+    __device__ static unsigned head_query(unsigned x) { return x / Geometry::query_heads; }
+
+    __device__ static unsigned head_index(unsigned x) { return x % Geometry::query_heads; }
 
     __device__ std::int64_t partial_row(std::int64_t q, int split, int h) const {
         if constexpr (Ragged)
-            return (std::int64_t(split) * this->window_queries + q - this->begin) * query_heads + h;
-        return ((std::int64_t(split) * this->batch * this->tokens + q) * query_heads + h);
+            return (std::int64_t(split) * this->window_queries + q - this->begin) *
+                       Geometry::query_heads +
+                   h;
+        return ((std::int64_t(split) * this->batch * this->tokens + q) * Geometry::query_heads + h);
     }
 };
 
 // Split-minor blocks keep the partitions of one query near each other in a resident wave.
-template <bool Ragged, int KvHeads>
+template <bool Ragged, class Geometry>
 __device__ __forceinline__ unsigned
-sparse_gqa_group_block(const SparseGqaKernelArguments<KvHeads, Ragged>& a, unsigned x) {
+sparse_gqa_group_block(const SparseGqaKernelArguments<Geometry, Ragged>& a, unsigned x) {
     if constexpr (Ragged)
         if (a.adjacent_splits) return x / a.splits;
     return x;
 }
 
-template <bool Ragged, int KvHeads>
-__device__ __forceinline__ int sparse_gqa_split(const SparseGqaKernelArguments<KvHeads, Ragged>& a,
+template <bool Ragged, class Geometry>
+__device__ __forceinline__ int sparse_gqa_split(const SparseGqaKernelArguments<Geometry, Ragged>& a,
                                                 unsigned x, unsigned y) {
     if constexpr (Ragged)
         if (a.adjacent_splits) return x % a.splits;

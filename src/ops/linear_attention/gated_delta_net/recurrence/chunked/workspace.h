@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/layout.h"
+#include "core/platform.h"
 #include "ops/common/numeric/math.h"
 #include "ops/linear_attention/gated_delta_net/operands.h"
 #include <cuda_bf16.h>
@@ -21,8 +22,9 @@ struct alignas(256) ControlChunk {
     float solve[kChunkSize * kChunkSize];
     float mqk[kChunkSize * kChunkSize];
     float prefix[kChunkSize]; // exp(G_i)
-    float suffix[kChunkSize]; // exp(G_last-G_i)
-    std::uint32_t padding[32];
+    float suffix[kChunkSize]; // exp(G_last-G_i), with a key scale in register-direct packets.
+    float key_prefix[kChunkSize];   // exp(G_i) times the remaining key normalization factor.
+    float query_prefix[kChunkSize]; // exp(G_i) times the remaining query normalization factor.
 };
 
 static_assert(kChunkSize == 16);

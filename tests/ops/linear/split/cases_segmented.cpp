@@ -1,12 +1,15 @@
 #include "ops/linear/split/runner.h"
 #include "core/platform.h"
+#include "ninfer/ops/linear_split.h"
 
+#include <algorithm>
+#include <iostream>
 #include <set>
 
 namespace ninfer::test::linear_split {
 
-#if NINFER_TARGET_RTX5090
 namespace {
+#if NINFER_TARGET_RTX5090
 
 Profile inkling_split_profile(int parent_rows, int suffix_begin, std::vector<int> outputs) {
     std::vector<Region> regions;
@@ -50,10 +53,96 @@ void add_inkling_split(Suite& suite, int rows, std::vector<int> outputs,
     add_inkling_split(suite, inkling_split_profile(rows, 0, std::move(outputs)), tokens);
 }
 
-} // namespace
 #endif
 
+Profile qwen4_fp8_split_profile(int parent_rows, std::vector<int> outputs,
+                                Binding binding = Binding::Direct) {
+    Profile profile{.k       = 2048,
+                    .weights = {{QType::FP8_E4M3FN_ROW_BF16, parent_rows, 541U}},
+                    .outputs = std::move(outputs),
+                    .a16     = {1.0 / 256.0, 1.0 / 256.0, 2.0 / 256.0},
+                    .binding = binding};
+    int offset = 0;
+    for (int rows : profile.outputs) {
+        profile.regions.push_back({offset, rows, 128});
+        offset += rows;
+    }
+    return profile;
+}
+
+int verify_fp8_split_intervals(int n, int k, const std::vector<int>& rows) {
+    const ops::ProjectionProfile profile{
+        {QType::FP8_E4M3FN_ROW_BF16, n, k, ops::LinearPolicy::AllowA8, QuantLayout::RowScale}, {}};
+    const auto capacity = [&](int first, int last) {
+        return ops::linear_split_workspace_capacity_bytes(profile, rows, first, last);
+    };
+    // The minimum interval capacity is the largest singleton requirement in it.
+    // The allocation peak can move when a shape selects a different contraction.
+    for (auto [first, last] :
+         {std::pair{1, 128}, std::pair{65, 896}, std::pair{513, 2816}, std::pair{1793, 2816}}) {
+        std::size_t peak = 0;
+        for (int t = first; t <= last; ++t) peak = std::max(peak, capacity(t, t));
+        if (capacity(first, last) != peak) {
+            std::cerr << "FP8 split workspace interval [" << first << ',' << last << "] requires "
+                      << peak << " bytes\n";
+            return 1;
+        }
+    }
+    return 0;
+}
+
+void add_qwen4_fp8_split(Suite& suite, const Profile& profile, std::initializer_list<int> a16,
+                         std::initializer_list<int> a8, int a4_tokens, int graph_tokens) {
+    using Policy = ops::LinearPolicy;
+    const int n  = profile.weights.front().rows;
+    suite.add(linear_suite::make_case("fp8", n, profile.k, 0, Policy::AllowA8,
+                                      linear_suite::Execution::Eager,
+                                      "disjoint-workspace-interval"),
+              [n, k = profile.k, rows = profile.outputs] {
+                  return verify_fp8_split_intervals(n, k, rows);
+              });
+    std::vector<Invocation> calls{
+        {.t = 0, .validate_operands = true},
+        {.t = 0, .workspace_intervals = true},
+        {.t = 0, .policy = Policy::AllowA8, .workspace_intervals = true},
+        {.t = 1, .full_rows = true, .convenience = true},
+        {.t       = a4_tokens,
+         .policy  = Policy::AllowA4,
+         .graph   = true,
+         .columns = Columns::HeadBoundaries},
+    };
+    for (int t : a16)
+        calls.push_back({.t = t, .input_seed = 571U, .columns = Columns::HeadBoundaries});
+    for (int t : a8)
+        calls.push_back({.t             = t,
+                         .policy        = Policy::AllowA8,
+                         .graph         = t == graph_tokens,
+                         .input_seed    = 571U,
+                         .columns       = Columns::HeadBoundaries,
+                         .shared_output = t == graph_tokens});
+    add_profile(suite, profile, std::move(calls));
+}
+
+
+} // namespace
+
 void add_segmented_cases(Suite& suite) {
+    add_qwen4_fp8_split(suite, qwen4_fp8_split_profile(9856, {512, 512, 128, 4096, 4096, 512}),
+                        {8, 16, 32, 40, 64, 128, 192, 256, 320, 4096},
+                        {22, 23, 32, 33, 48, 64, 96, 128, 256, 448, 640, 4096}, 65, 640);
+    add_qwen4_fp8_split(suite, qwen4_fp8_split_profile(1152, {512, 512, 128}),
+                        {2, 32, 48, 64, 80, 128, 192, 448, 640, 896, 1792, 4096},
+                        {16, 17, 64, 65, 96, 256, 576, 960, 1280, 2560, 4096, 4609}, 4609, 1280);
+    add_profile(suite, qwen4_fp8_split_profile(9856, {512, 512, 128}, Binding::ProjectionInputs),
+                {{.t = 2, .full_rows = true},
+                 {.t       = 1280,
+                  .policy  = ops::LinearPolicy::AllowA8,
+                  .graph   = true,
+                  .columns = Columns::HeadBoundaries}});
+    add_qwen4_fp8_split(suite, qwen4_fp8_split_profile(12288, {8192, 4096}),
+                        {8, 16, 24, 32, 40, 64, 96, 128, 192, 256, 448, 4096},
+                        {16, 17, 32, 33, 64, 96, 128, 192, 256, 384, 640, 960, 1024, 2816, 4096},
+                        1024, 960);
 #if NINFER_TARGET_RTX5090
     add_inkling_split(suite, 8576, {1024, 1024, 3072, 3072, 384},
                       {1, 16, 64, 96, 128, 160, 240, 320, 336, 400, 512});

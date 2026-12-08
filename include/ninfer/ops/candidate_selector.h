@@ -11,6 +11,7 @@ namespace ninfer::ops {
 enum class CandidateSelectorInput { Candidates, GatheredKeys };
 
 // Capacity for every K/B pair in the inclusive intervals, K=1..15 and B>=1, K*B<=INT32_MAX.
+// The same capacity covers Tensor and Weight codebooks in all supported formats.
 [[nodiscard]] std::size_t
 candidate_selector_path_workspace_capacity_bytes(CandidateSelectorInput input,
                                                  std::int32_t min_steps, std::int32_t max_steps,
@@ -21,9 +22,10 @@ candidate_selector_path_workspace_capacity_bytes(CandidateSelectorInput input,
  *
  * For K in [1,15], B>=1 and K*B<=INT32_MAX, the inputs are contiguous candidate_ids I32 [16,K,B],
  * unary_scores FP32 [16,K,B], projected_hidden BF16 [256,K,B], anchors I32 [B],
- * predecessor_codebook and successor_codebook weights of logical shape [256,V] in either
- * BF16 Contiguous or (for separate-input Candidates only) weight-only NVFP4 BlockScaleK16M128x4
- * form, base_positions I32 [B], and a device-resident SamplingConfig[B]. Candidate rank is the
+ * predecessor_codebook and successor_codebook weights of logical shape [256,V] in
+ * BF16 Contiguous, Q8_G32_FP16 RowSplit (group=group_size=32, 256 signed int8 codes + 8 FP16
+ * scales per row, 4-byte-aligned scales), or (for separate-input Candidates only) weight-only
+ * NVFP4 BlockScaleK16M128x4 form, base_positions I32 [B], and a device-resident SamplingConfig[B]. Candidate rank is the
  * fastest axis. The 16 candidate ids in each row are distinct, and all candidate and anchor token
  * ids lie in [0,token_domain), with 0<token_domain<=V. Both codebooks have the same physical V.
  * Input scores and computed edges are finite. The caller/producer guarantees the Device ID value
