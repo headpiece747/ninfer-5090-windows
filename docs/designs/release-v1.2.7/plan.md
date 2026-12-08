@@ -73,9 +73,9 @@ The archive built from this tree carries `ninfer-serve.exe` at
 
 ## Packaging and Acceptance Verification
 
-- **Archive**: `ninfer-windows-v1.2.7-rtx5090.zip` (`573,668,568` bytes / `547.1 MB`, `98` entries;
+- **Archive**: `ninfer-windows-v1.2.7-rtx5090.zip` (`573,668,595` bytes / `547.1 MB`, `98` entries;
   `SHA256SUMS` covers `97` files, all hashes verified by `check_archive_contents.py`).
-- **Archive SHA-256**: `b45351a9350e8e1d12089f66c476ef582c8f0e810711d017c6868b105a1f2fd5`
+- **Archive SHA-256**: `e80ca1d42a44d627f9df95b145d7bcf01db47911737f2548731adf254b05b867`
 - **Shipped Engine SHA-256 (`./ninfer-serve.exe` inside zip)**:
   `61f1cbb20f1ee88429e4ad7c6bafbaec2b05d3c7714b3a0cd106465d3ce3d170`
 - **Live Archive Acceptance (`tools/release/check_release_archive.py`)**:
