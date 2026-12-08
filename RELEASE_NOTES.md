@@ -444,7 +444,7 @@ so a near-tie can flip. Speculation measured roughly 2.4-4.6x faster across the 
 ## Known limitations
 
 - Every shipped profile reaches the full 262,144 context with Vision on the current five-image
-  product (`295,432-406,590` KV token capacity verified with `--memory-headroom 1536MiB` across all
+  product (`295,609-406,590` KV token capacity verified with `--memory-headroom 1536MiB` across all
   eight launchers on engine `53773912b53b`). Earlier builds had capped the retired NVFP4 image
   because it carried 19.7 GiB of device weights.
 - **Upstream tracks an intermittent CUDA illegal-access failure under sustained MTP use**

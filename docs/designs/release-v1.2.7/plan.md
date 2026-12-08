@@ -17,7 +17,7 @@ Windows WDDM headroom calibration, licensing completeness, and end-user packagin
   unused Windows-only diffs (`src/serve/operational_log.h`, `MillisecondTimerResolution`/`winmm`
   duplication, `frontend/prompt.h`, and `qwen3_5/config.*`).
 - **WDDM Memory Headroom & Host Virtual Commit**: Updated launcher `--memory-headroom` to `1536MiB`
-  (`295,432-406,590` KV tokens across all eight lanes, `986.7 MiB-1.33 GiB` free VRAM) and hardened
+  (`295,609-406,590` KV tokens across all eight lanes, `808.1 MiB-1.38 GiB` free VRAM) and hardened
   harness startup against Windows virtual-commit / `cudaMallocHost` races alongside the `>=16 GiB`
   pagefile recommendation in `README.md`.
 - **Licensing, Launcher Quoting & Converter Portability**: Added `tools/release/FFMPEG-GPL3-LICENSE.txt`
@@ -73,9 +73,9 @@ The archive built from this tree carries `ninfer-serve.exe` at
 
 ## Packaging and Acceptance Verification
 
-- **Archive**: `ninfer-windows-v1.2.7-rtx5090.zip` (`573,661,709` bytes / `547.1 MB`, `98` entries;
+- **Archive**: `ninfer-windows-v1.2.7-rtx5090.zip` (`573,661,706` bytes / `547.1 MB`, `98` entries;
   `SHA256SUMS` covers `97` files, all hashes verified by `check_archive_contents.py`).
-- **Archive SHA-256**: `8bfabf2e52bf7cd726fcb447f2d587504149c1b0161ad7ac1a08ccdb5552d7aa`
+- **Archive SHA-256**: `ae4d49ff4eccdca06f8321b3f91b75033de3717254d4d0c36df2220d10a18538`
 - **Shipped Engine SHA-256 (`./ninfer-serve.exe` inside zip)**:
   `53773912b53b32695e773a43c875a7f88448023846ac6c0d20929d56544350f6`
 - **Live Archive Acceptance (`tools/release/check_release_archive.py`)**:
