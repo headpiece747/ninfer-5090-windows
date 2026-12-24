@@ -16,7 +16,7 @@ python tools\release\check_port_delta.py
 port). Do not hand-maintain file-count tables here;
 `tools/release/port_delta_baseline.json` and `check_port_delta.py` are the live record of
 upstream-owned divergence (`--schema-only` validates its structure in CI and pre-commit).
-The governing scope policy is defined in [AGENTS.md](../../AGENTS.md#port-scope): keep upstream's
+The governing scope policy is defined in [AGENTS.md](../../AGENTS.md): keep upstream's
 model architectures and server aligned with `upstream/dev` aside from native Windows/MSVC/WDDM
 portability and recorded `product` entries, while shipping and measuring only this port's curated
 Qwen3.8-27B surface (`tools/release/profiles.py`).
