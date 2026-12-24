@@ -399,7 +399,7 @@ std::vector<std::string> OpenAIResponsesEventStream::reasoning_delta(const std::
     if (!impl_->started || impl_->finish_built) {
         throw std::logic_error("invalid reasoning delta event state");
     }
-    if (text.empty()) { return {}; }
+    if (text.empty() || impl_->reasoning_done) { return {}; }
     std::vector<std::string> events = impl_->ensure_reasoning();
     impl_->reasoning_text += text;
     events.push_back(sse(
@@ -414,7 +414,7 @@ std::vector<std::string> OpenAIResponsesEventStream::content_delta(const std::st
     if (!impl_->started || impl_->finish_built) {
         throw std::logic_error("invalid content delta event state");
     }
-    if (text.empty()) { return {}; }
+    if (text.empty() || impl_->message_done) { return {}; }
     std::vector<std::string> events = impl_->close_reasoning(impl_->reasoning_text);
     std::vector<std::string> added  = impl_->ensure_message();
     events.insert(events.end(), std::make_move_iterator(added.begin()),

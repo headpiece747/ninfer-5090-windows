@@ -265,6 +265,9 @@ void test_pressure_handoff_and_fair_service() {
     b->recovery_pending = true;
     require(victim(scheduler, slots) == 0, "protected Native recovery was selected as a victim");
     b->recovery_pending = false;
+    b->capture_pending  = true;
+    require(victim(scheduler, slots) == 0, "capture_pending request was selected as a victim");
+    b->capture_pending  = false;
     // Arbitrarily many resource polls/replay boundaries cannot consume c's service turn.
     for (int i = 0; i < 100; ++i)
         require(!scheduler.advance_service(true, true) && scheduler.progress_owner() == c->id,

@@ -438,7 +438,8 @@ public:
         for (std::uint32_t lane = 0; lane < slots.size(); ++lane) {
             const auto& request = slots[lane];
             if (request && request->id != owner && !request->is_materializing() &&
-                !request->is_model_finished() && !request->recovery_pending)
+                !request->is_model_finished() && !request->recovery_pending &&
+                !request->capture_pending)
                 candidates.push_back(lane);
         }
         std::sort(candidates.begin(), candidates.end(),

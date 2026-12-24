@@ -1080,6 +1080,16 @@ int test_sse_sequence_and_failures() {
                   !parse_event(wire.front())["response"].contains("constraint"),
               "Responses constraint state must appear in the terminal response");
 
+    OpenAIResponsesEventStream closed_items("resp_closed_items", 123, request, {});
+    (void)closed_items.start();
+    (void)closed_items.reasoning_delta("r");
+    (void)closed_items.content_delta("c");
+    (void)closed_items.tool_start(ninfer::ToolCallStart{0, "fn"});
+    failures += check(closed_items.reasoning_delta("late_r").empty(),
+                      "reasoning_delta after close_reasoning must not emit post-done deltas");
+    failures += check(closed_items.content_delta("late_c").empty(),
+                      "content_delta after close_message must not emit post-done deltas");
+
     OpenAIResponsesEventStream failed("resp_failed", 123, std::move(request), {});
     (void)failed.start();
     const Json failure = parse_event(failed.failed(

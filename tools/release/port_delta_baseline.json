@@ -1,6 +1,6 @@
 {
   "against": "upstream/master",
-  "recorded": "2026-12-19",
+  "recorded": "2026-12-24",
   "note": "Every upstream-owned path the port diverges from, and why. Filed by review. check_port_delta.py --check fails when a path is added here without a commit recording it, and equally when an entry no longer diverges -- a stale entry is worse than none, because it hides the next real change under an expected one.",
   "paths": {
     ".codex/hooks.json": {
@@ -661,6 +661,12 @@
       "review": "product",
       "reason": "Upstream PR #318 recovery for quoted </parameter> and quoted <tool_call> markers on Qwen free-generation output, with fixes for exact </function> classification, EOF incomplete header duplication, and streaming JsonValue early rejection."
     },
+    "src/models/common/speculative/controller.cpp": {
+      "status": "M",
+      "disposition": "unknown",
+      "review": "product",
+      "reason": "Resets last_draft_count_ to 0 when observe_speculative_round receives empty draft_confidences so stale confidences do not leak into subsequent survival predictions (docs/maintainer/state-machines.md Issue 4B)."
+    },
     "src/models/glm5next/frontend/processor.cpp": {
       "status": "M",
       "disposition": "unknown",
@@ -744,6 +750,18 @@
       "disposition": "unknown",
       "review": "product",
       "reason": "Passes explicit finite prefill chunk_tokens to next_unit instead of 0 after restoring Replay/Prefill separation in request.cpp (goldfish [models-1-3])."
+    },
+    "src/models/qwen3_5/session/sequence.cpp": {
+      "status": "M",
+      "disposition": "unknown",
+      "review": "product",
+      "reason": "Resets pause_reservation_ in clear_lane when its sequence is torn down (docs/maintainer/state-machines.md Issue 4A)."
+    },
+    "src/models/qwen3_5/session/session.cpp": {
+      "status": "M",
+      "disposition": "unknown",
+      "review": "product",
+      "reason": "Resets pause_reservation_ in fail_all_cleanup before executor drain (docs/maintainer/state-machines.md Issue 4A)."
     },
     "src/models/qwen3_5/state/decoder_state.cpp": {
       "status": "M",
@@ -1503,17 +1521,47 @@
       "review": "windows",
       "reason": "Port change: Windows process timer period raised to 1 ms (timeBeginPeriod(1)) during Engine lifetime so queue_cv_.wait_for(1ms) resolves in 1 ms instead of default 15.625 ms system timer quanta across all Engine consumers (CLI, serve, perplexity, and tests)."
     },
+    "src/runtime/engine/engine_execution.inl": {
+      "status": "M",
+      "disposition": "unknown",
+      "review": "product",
+      "reason": "Applies replay->complete transition to resume_phase before reserve_active_capture so capture completion does not revert model_state back to Replay (docs/maintainer/state-machines.md Issue 1A)."
+    },
+    "src/runtime/engine/engine_schedule.inl": {
+      "status": "M",
+      "disposition": "unknown",
+      "review": "product",
+      "reason": "Guards pause_resident against capture_pending requests so deferred captures cannot be preempted and resumed with stale capture state (docs/maintainer/state-machines.md Issue 1B)."
+    },
     "src/runtime/engine/prepared_startup.inl": {
       "status": "M",
       "disposition": "windows",
       "review": "windows",
       "reason": "Windows necessity: MSVC has no setenv, so _putenv_s sets environment variables for single-rank deployment nodes."
     },
+    "src/runtime/engine/scheduler.h": {
+      "status": "M",
+      "disposition": "unknown",
+      "review": "product",
+      "reason": "Excludes capture_pending requests from preemption_candidates so deferred captures are not preempted (docs/maintainer/state-machines.md Issue 1B)."
+    },
     "src/runtime/engine/startup.inl": {
       "status": "M",
       "disposition": "windows",
       "review": "windows",
       "reason": "Supplies explicit template argument for CalibratedPlan<typename Setup::ExecutionPlan> and uses _putenv_s under _WIN32 instead of POSIX setenv."
+    },
+    "src/runtime/executor/distributed_executor.h": {
+      "status": "M",
+      "disposition": "unknown",
+      "review": "product",
+      "reason": "Resets decision/consumed state on supply() for multi-stage decisions, rejects discard() on running Context frames, and enforces Phase::Running in consume(ResultReady) (docs/maintainer/state-machines.md Issue 2A-2C)."
+    },
+    "src/runtime/executor/worker_loop.h": {
+      "status": "M",
+      "disposition": "unknown",
+      "review": "product",
+      "reason": "Ignores late DecisionNeeded while Discarding and enforces Phase::Running in DecisionNeeded and ResultReady (docs/maintainer/state-machines.md Issue 2A)."
     },
     "src/serve/anthropic_messages_http.cpp": {
       "status": "M",
@@ -1547,6 +1595,12 @@
       "review": "product",
       "reason": "Unrouted HTTP statuses (404/405/generic) leave as a JSON error envelope so SDK-backed harnesses do not crash on plain-text pages (tests/test_http_error_handler.cpp), sets read/write transport_timeout_sec derived from pending_timeout_ms with a 300s floor so stalled clients do not hold slots, and adds CORS Allow-Headers for x-stainless-*, traceparent, baggage, and x-request-id."
     },
+    "src/serve/http_server.h": {
+      "status": "M",
+      "disposition": "product",
+      "review": "product",
+      "reason": "Adds RAII PreparingScope to clear observations_.preparing on unhandled exit before begin_request (docs/maintainer/state-machines.md Issue 3B)."
+    },
     "src/serve/http_transport.cpp": {
       "status": "M",
       "disposition": "windows",
@@ -1559,17 +1613,35 @@
       "review": "windows",
       "reason": "Windows MSVC has no <unistd.h> or ::getpid(); guarded with <process.h> and _getpid() under _WIN32."
     },
+    "src/serve/openai_chat_http.cpp": {
+      "status": "M",
+      "disposition": "unknown",
+      "review": "product",
+      "reason": "Uses begin_preparing RAII PreparingScope around service_->prepare (docs/maintainer/state-machines.md Issue 3B)."
+    },
     "src/serve/openai_chat_request.cpp": {
       "status": "M",
       "disposition": "unknown",
       "review": "product",
       "reason": "Media URL validation using product::media_acquire::classify_wire_source, so every wire endpoint rejects a part that is neither HTTP(S) nor a data URI with a named error rather than passing it downstream. Same rule as src/product/media_acquire/source.h."
     },
+    "src/serve/openai_responses_http.cpp": {
+      "status": "M",
+      "disposition": "unknown",
+      "review": "product",
+      "reason": "Uses begin_preparing RAII PreparingScope around service_->prepare (docs/maintainer/state-machines.md Issue 3B)."
+    },
     "src/serve/openai_responses_request.cpp": {
       "status": "M",
       "disposition": "unknown",
       "review": "product",
       "reason": "Media URL validation using product::media_acquire::classify_wire_source, so every wire endpoint rejects a part that is neither HTTP(S) nor a data URI with a named error rather than passing it downstream. Same rule as src/product/media_acquire/source.h."
+    },
+    "src/serve/openai_responses_response.cpp": {
+      "status": "M",
+      "disposition": "unknown",
+      "review": "product",
+      "reason": "Guards reasoning_delta and content_delta against reasoning_done/message_done so deltas are not emitted after output_item.done (docs/maintainer/state-machines.md Issue 3A)."
     },
     "src/serve/request.h": {
       "status": "M",
@@ -1752,6 +1824,12 @@
       "disposition": "windows",
       "review": "windows",
       "reason": "Subprocess call states encoding='utf-8'. Upstream's new tool-schema oracle uses text=True with no encoding, so Python takes the locale encoding -- UTF-8 on the maintainer's Linux host, cp1252 on Windows -- and the payload is deliberately non-ASCII (ensure_ascii=False), so the first case raised UnicodeEncodeError before the probe ran. The same defect and the same fix as tests/text/test_json_schema.py, which upstream wrote the same way; upstream has no CI, so neither had been run anywhere but the maintainer's machine. No assertion changed."
+    },
+    "tests/models/common/test_speculative_controller.cpp": {
+      "status": "M",
+      "disposition": "unknown",
+      "review": "product",
+      "reason": "Regression test verifying observe_speculative_round with empty draft_confidences clears stale confidences (Issue 4B)."
     },
     "tests/models/glm5next/test_loading.py": {
       "status": "M",
@@ -2128,6 +2206,12 @@
       "disposition": "windows",
       "review": "windows",
       "reason": "MSVC port: upstream's unsigned __int128 becomes ninfer::Uint128 from core/uint128.h (no __int128 on MSVC), plus regression test covering deferred pending_release_ survival across waiting re-retention."
+    },
+    "tests/runtime/test_scheduler.cpp": {
+      "status": "M",
+      "disposition": "unknown",
+      "review": "product",
+      "reason": "Regression test verifying capture_pending requests are excluded from preemption_candidates (Issue 1B)."
     },
     "tests/symbol_interpose.h": {
       "status": "M",

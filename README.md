@@ -140,7 +140,7 @@ Three build notes specific to Windows:
 Eight launchers ship for the RTX 5090 over the five artifact images above: three lines carry both
 routes, and the unsloth line splits its two lanes across the full and no-exception images. Every number
 below was measured on this machine
-with the exact argument set the launcher uses, in a warmed sequential fingerprint pass (`tools/bench/lane_fingerprint.py`, engine `8c6e0f10b4ab`, median +0.3% vs the previous table) -- absolute decode varies by
+with the exact argument set the launcher uses, in a warmed sequential fingerprint pass (`tools/bench/lane_fingerprint.py`, engine `eefd49557ff5`, median +0.3% vs the previous table) -- absolute decode varies by
 up to ~9% between sessions on a card whose clocks are not pinned (and per-flag comparisons live in `profiles.py`), so compare lanes to each other
 and expect your own absolute figures to differ. All four lines are vision-only here because Vision
 measured free on every one at 262,144; the with/without comparison is recorded in
@@ -150,14 +150,14 @@ ships, and every profile reaches the full native context. **Three lanes ship `--
 
 | Launcher | Artifact | Spec | Vision | Context | Decode | Acceptance |
 | --- | --- | --- | --- | --- | --- | --- |
-| `start_quasar_v3_dflash2_vision.bat` | QUASAR | DFlash2 (7) | yes | 262,144 | **261 tok/s** | 37.9% |
-| `start_quasar_v3_mtp4_vision.bat` | QUASAR | MTP (4) | yes | 262,144 | 217 tok/s | 69.5% |
-| `start_ninfer_v3_dflash2_vision.bat` | NVFP4-full no-ex | DFlash2 (9) | yes | 262,144 | **404 tok/s** | 53.9% |
-| `start_ninfer_v3_mtp4_vision.bat` | NVFP4-full | MTP (4) | yes | 262,144 | 169 tok/s | 67.8% |
+| `start_quasar_v3_dflash2_vision.bat` | QUASAR | DFlash2 (7) | yes | 262,144 | **263 tok/s** | 37.9% |
+| `start_quasar_v3_mtp4_vision.bat` | QUASAR | MTP (4) | yes | 262,144 | 232 tok/s | 60.7% |
+| `start_ninfer_v3_dflash2_vision.bat` | NVFP4-full no-ex | DFlash2 (9) | yes | 262,144 | **406 tok/s** | 53.9% |
+| `start_ninfer_v3_mtp4_vision.bat` | NVFP4-full | MTP (4) | yes | 262,144 | 256 tok/s | 72.5% |
 | `start_swift_v3_dflash2_vision.bat` | Swift15 | DFlash2 (7) | yes | 262,144 | **392 tok/s** | 64.7% |
-| `start_swift_v3_mtp4_vision.bat` | Swift15 | MTP (5) | yes | 262,144 | 217 tok/s | 52.5% |
-| `start_nvidia_v3_dflash2_vision.bat` | NVFP4-nvidia | DFlash2 (9) | yes | 262,144 | **392 tok/s** | 52.7% |
-| `start_nvidia_v3_mtp4_vision.bat` | NVFP4-nvidia | MTP (4) | yes | 262,144 | 195 tok/s | 58.8% |
+| `start_swift_v3_mtp4_vision.bat` | Swift15 | MTP (5) | yes | 262,144 | 202 tok/s | 47.6% |
+| `start_nvidia_v3_dflash2_vision.bat` | NVFP4-nvidia | DFlash2 (9) | yes | 262,144 | **395 tok/s** | 52.7% |
+| `start_nvidia_v3_mtp4_vision.bat` | NVFP4-nvidia | MTP (4) | yes | 262,144 | 228 tok/s | 59.2% |
 
 Context ceilings are measured, not assumed. The engine defaults to 512 MiB of automatic planning headroom (`kDefaultMemoryHeadroomBytes`), while all eight shipped Windows launchers pass `--memory-headroom 1536MiB` so automatic KV allocation leaves enough free device memory beyond post-startup speculative calibration to avoid Windows WDDM Shared System Memory eviction; the engine refuses a profile whose minimum runtime reservation plus headroom does not fit after weights. That ceiling is a property of the artifact's weight size:
 QUASAR's MTP lane carries 16.3 GiB of device weights and NVFP4-full's 17.1 GiB, both of which leave

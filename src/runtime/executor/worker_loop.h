@@ -300,6 +300,12 @@ private:
                     const bool result_owner =
                         connection_.bootstrap().identity.rank == flight.envelope.scope.result_owner;
                     if constexpr (std::is_same_v<T, DecisionNeeded>) {
+                        if (flight.phase == Phase::Discarding) {
+                            publish = false;
+                            return;
+                        }
+                        if (flight.phase != Phase::Running)
+                            throw std::logic_error("decision request arrived out of order");
                         flight.phase          = Phase::Decision;
                         flight.decision_stage = value.request.stage;
                         publish               = result_owner;
@@ -308,6 +314,8 @@ private:
                             publish = false;
                             return;
                         }
+                        if (flight.phase != Phase::Running)
+                            throw std::logic_error("result arrived out of order");
                         flight.phase = value.ticket.frame.kind == FrameKind::Compute
                                            ? Phase::Result
                                            : Phase::Retiring;

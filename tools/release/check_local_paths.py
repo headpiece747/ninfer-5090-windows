@@ -91,6 +91,8 @@ def path_findings(files: list[Path] | None = None) -> list[tuple[str, int, str]]
             text = path.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
             continue
+        if ":\\" not in text and ":/" not in text and "/home/" not in text and "/Users/" not in text:
+            continue
         try:
             relative = path.relative_to(REPO).as_posix()
         except ValueError:
@@ -115,20 +117,25 @@ def force_added_files(root: Path = REPO) -> list[str]:
     tracked_set = {line for line in tracked.stdout.splitlines() if line.strip()}
     if not tracked_set:
         return []
-    # One `git check-ignore` over the whole index overflows the Windows command line (2877 paths ->
-    # WinError 206), so the paths go in chunks, the same way check_dead_types.py batches its grep.
-    # No `-z`: with path arguments it is a fatal (exit 128, "-z only makes sense with --stdin"), and a
-    # guard that swallows that would report zero force-adds -- the failure this check exists to catch.
+    # Stream paths via `--stdin -z` so a large index never hits Windows command-line limits.
     paths = sorted(tracked_set)
-    forced: list[str] = []
-    for start in range(0, len(paths), 200):
-        chunk = paths[start:start + 200]
-        ignored = subprocess.run(["git", "check-ignore", "--no-index", "--", *chunk],
-                                 cwd=root, capture_output=True, text=True, encoding="utf-8", check=False)
-        if ignored.returncode not in (0, 1):
-            continue
-        forced.extend(path for path in ignored.stdout.splitlines() if path in tracked_set)
-    return sorted(set(forced))
+    ignored = subprocess.run(
+        ["git", "check-ignore", "--no-index", "--stdin", "-z"],
+        cwd=root,
+        input=("\0".join(paths) + "\0").encode("utf-8"),
+        capture_output=True,
+        text=False,
+        check=False,
+    )
+    if ignored.returncode not in (0, 1):
+        return []
+    return sorted(
+        {
+            p
+            for p in ignored.stdout.decode("utf-8", errors="replace").split("\0")
+            if p and p in tracked_set
+        }
+    )
 
 
 def split_new_reviewed(
@@ -147,12 +154,13 @@ def main() -> int:
     parser.add_argument("--list", action="store_true", help="print every finding, no verdict")
     args = parser.parse_args()
 
-    paths = path_findings()
+    text_files = tracked_text_files()
+    paths = path_findings(files=text_files)
     forced = force_added_files()
     if not paths and not forced:
         # A clean tree is a legitimate result, not an error -- but a tree with no tracked text files
         # at all means the scan did not run, which is.
-        if not tracked_text_files():
+        if not text_files:
             print("  GATE ERROR: no tracked text files found; is this a git checkout?")
             return 2
 
@@ -169,7 +177,7 @@ def main() -> int:
             print(f"  {path}  (tracked despite .gitignore)")
         return 0
 
-    print(f"  text files  : {len(tracked_text_files())}")
+    print(f"  text files  : {len(text_files)}")
     print(f"  path hits   : {len(paths)}")
     print(f"  force-adds  : {len(forced)}")
 

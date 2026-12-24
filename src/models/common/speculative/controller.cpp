@@ -488,6 +488,8 @@ void SequenceSpeculativeState::observe_speculative_round(std::uint32_t attempted
         for (std::size_t j = 0; j < draft_confidences.size(); ++j)
             last_draft_confidences_[j] = static_cast<std::uint16_t>(
                 std::clamp(draft_confidences[j], 0.0f, 1.0f) * kConfidenceScale + 0.5f);
+    } else {
+        last_draft_count_ = 0;
     }
     last_target_top1_prob_.reset();
 }

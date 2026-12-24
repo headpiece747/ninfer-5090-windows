@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import random
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -44,3 +45,26 @@ def test_rejects_dangling_string_view_temporary() -> None:
 
 def test_repo_passes() -> None:
     assert cwp.run_checks(ROOT) == []
+
+
+def test_property_guard_nesting_and_comments() -> None:
+    """Seeded property test: guarded/commented hazards pass; unguarded hazards always fail."""
+    rng = random.Random(20261224)
+    hazards = [
+        '__int128 x = 0;',
+        'setenv("A", "B", 1);',
+        'posix_fadvise(0, 0, 0, 0);',
+        '__builtin_prefetch(p, 0, 3);',
+    ]
+    for _ in range(100):
+        h = rng.choice(hazards)
+        # Commented out must pass
+        assert cwp.scan_cpp_file(Path("src/prop.cpp"), f"// {h}\n") == []
+        # Guarded under #ifndef _WIN32 (even with nested #ifdef __CUDA_ARCH__) must pass
+        if "__int128" not in h:
+            guarded = f"#ifndef _WIN32\n#ifdef __CUDA_ARCH__\n{h}\n#endif\n#endif\n"
+            assert cwp.scan_cpp_file(Path("src/prop.cpp"), guarded) == []
+        # Unguarded in #else of #ifndef _WIN32 (which is Windows!) must fail
+        win_else = f"#ifndef _WIN32\nint ok = 1;\n#else\n{h}\n#endif\n"
+        assert len(cwp.scan_cpp_file(Path("src/prop.cpp"), win_else)) == 1
+

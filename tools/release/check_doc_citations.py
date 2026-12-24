@@ -78,19 +78,6 @@ def tracked_markdown(files: list[str]) -> list[Path]:
     return [REPO / name for name in files if name.endswith(".md")]
 
 
-def line_counts(index: dict[str, list[str]]) -> dict[str, int]:
-    """Lines per tracked file, computed once. A file that cannot be read is treated as absent
-    from the index rather than as a failure: a binary or non-UTF-8 file is not something this
-    gate can reason about, and guessing would be the crying-wolf failure mode."""
-    counts: dict[str, int] = {}
-    for name in index:
-        try:
-            counts[name] = len((REPO / name).read_text(encoding="utf-8").splitlines())
-        except (OSError, UnicodeDecodeError):
-            continue
-    return counts
-
-
 def main() -> int:
     files = tracked_files()
     if not files:
@@ -100,10 +87,21 @@ def main() -> int:
     # Citations name a bare filename far more often than a path -- `resource_manager.h:384` is
     # how this repository writes, and how a reader resolves it. So a bare name is matched
     # against every tracked file with that basename, exactly as a reader's search would.
+    tracked_set = set(files)
     index: dict[str, list[str]] = {}
     for name in files:
         index.setdefault(name.rsplit("/", 1)[-1], []).append(name)
-    counts = line_counts({name: files for name in files})
+    counts_cache: dict[str, int | None] = {}
+
+    def get_count(name: str) -> int | None:
+        if name not in tracked_set:
+            return None
+        if name not in counts_cache:
+            try:
+                counts_cache[name] = len((REPO / name).read_text(encoding="utf-8").splitlines())
+            except (OSError, UnicodeDecodeError):
+                counts_cache[name] = None
+        return counts_cache[name]
 
     documents = tracked_markdown(files)
     errors: list[str] = []
@@ -122,7 +120,7 @@ def main() -> int:
             if FENCE.match(line):
                 in_fence = not in_fence
                 continue
-            if in_fence:
+            if in_fence or ":" not in line:
                 continue
             for match in CITATION.finditer(line):
                 path_text, first, last = match.group(1), int(match.group(2)), match.group(3)
@@ -136,14 +134,15 @@ def main() -> int:
                 # "some tracked file of this name is at least that long" -- which is the claim a
                 # reader is really relying on when they search for it.
                 if "/" in path_text:
-                    if path_text not in counts:
+                    target_count = get_count(path_text)
+                    if target_count is None:
                         notices.append(
                             f"  {where}: `{path_text}` is not a tracked file (external or removed)"
                         )
-                    elif reach > counts[path_text]:
+                    elif reach > target_count:
                         errors.append(
                             f"  {where}: cites `{path_text}:{first}` but it has "
-                            f"{counts[path_text]} lines"
+                            f"{target_count} lines"
                         )
                     continue
 
@@ -152,12 +151,14 @@ def main() -> int:
                     notices.append(
                         f"  {where}: `{path_text}` matches no tracked file (external or removed)"
                     )
-                elif not any(counts.get(c, 0) >= reach for c in candidates):
-                    longest = max((counts.get(c, 0), c) for c in candidates)
-                    errors.append(
-                        f"  {where}: cites `{path_text}:{first}` but the longest tracked file of "
-                        f"that name is {longest[1]} at {longest[0]} lines"
-                    )
+                else:
+                    cand_counts = [(get_count(c) or 0, c) for c in candidates]
+                    if not any(cnt >= reach for cnt, _ in cand_counts):
+                        longest = max(cand_counts)
+                        errors.append(
+                            f"  {where}: cites `{path_text}:{first}` but the longest tracked file of "
+                            f"that name is {longest[1]} at {longest[0]} lines"
+                        )
 
     print(f"  documents      : {len(documents)}")
     print(f"  citations      : {citations}")

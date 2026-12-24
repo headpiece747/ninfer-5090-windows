@@ -609,13 +609,13 @@ template <class Instance>
             if (replay->processed_tokens) request->last_progress = Clock::now();
             request->replayed_tokens += replay->processed_tokens;
             cumulative_stats_.replayed_tokens += replay->processed_tokens;
-            if (replay->capture_ready) reserve_active_capture(request, EngineRequestState::Replay);
             if (replay->complete) {
                 ++cumulative_stats_.replay_restores;
                 ++request->replay_restores;
                 request->model_state = request->resume_phase;
                 observe_scheduling(request, GenerationSchedulingTransition::ReplayComplete);
             }
+            if (replay->capture_ready) { reserve_active_capture(request, request->model_state); }
             update_recovery(request);
         } else if (std::holds_alternative<typename ModelContract::ControlComplete>(event->result)) {
             resolve_control(flight);

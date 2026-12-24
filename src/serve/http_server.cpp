@@ -262,6 +262,13 @@ void HttpServer::RequestLifecycle::response_failure(const RequestFailure& failur
     owner_->record_response_failure(context_.id, failure);
 }
 
+HttpServer::PreparingScope HttpServer::begin_preparing(std::uint64_t request_id,
+                                                       std::string protocol,
+                                                       const RequestLogMetadata& metadata) {
+    observations_.preparing(request_id, std::move(protocol), metadata);
+    return PreparingScope(*this, request_id);
+}
+
 std::shared_ptr<HttpServer::RequestLifecycle> HttpServer::begin_request(RequestLogContext context) {
     return std::make_shared<RequestLifecycle>(*this, std::move(context));
 }

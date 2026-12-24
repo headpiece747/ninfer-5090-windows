@@ -301,7 +301,9 @@ std::vector<std::string> AnthropicMessagesStream::close_thinking() {
 }
 
 std::vector<std::string> AnthropicMessagesStream::content_delta(const std::string& text) {
-    if (!started_ || finished_) { throw std::logic_error("invalid Anthropic text delta state"); }
+    if (!started_ || finished_ || !tool_indices_.empty()) {
+        throw std::logic_error("invalid Anthropic text delta state");
+    }
     std::vector<std::string> events = close_thinking();
     if (!text_open_) {
         text_index_ = next_index_++;

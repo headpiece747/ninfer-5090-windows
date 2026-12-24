@@ -499,6 +499,15 @@ void speculative_commit() {
     state.predict_conditional_survival(Backend::Mtp, 3, accepted);
     require(accepted[0] > prior[0] && stats.committed_draft_tokens == 1,
             "terminal prefix did not separate verification and adopted drafts");
+    // Observing a speculative round without live draft confidences must clear stale confidences.
+    SequenceSpeculativeState fresh_empty;
+    fresh_empty.observe_speculative_round(3, 3, std::array{.95f, .95f, .05f});
+    std::array<float, 3> with_conf{}, without_conf{};
+    fresh_empty.predict_conditional_survival(Backend::Mtp, 3, with_conf);
+    fresh_empty.observe_speculative_round(3, 3, {});
+    fresh_empty.predict_conditional_survival(Backend::Mtp, 3, without_conf);
+    require(without_conf[2] > with_conf[2],
+            "empty-confidence speculative round retained stale low confidence");
     record_speculative_commit(stats, &state, {.terminal = true, .cancelled = true}, true, 3, 2, 2,
                               {}, {});
     record_speculative_commit(stats, &state, {.terminal = true, .failed = true}, true, 1, 1, 0, {},

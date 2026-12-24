@@ -464,7 +464,8 @@ bool EngineCore<Instance>::pause_resident(std::uint32_t lane, PauseGoal goal,
                                           typename ResourceManagement::ReclaimCursor* parent) {
     if (instance_.session->has_context_operation()) { return false; }
     auto request = slots_[lane];
-    if (!request || !request->sequence || instance_.session->execution_pending(*request->sequence))
+    if (!request || !request->sequence || request->capture_pending ||
+        instance_.session->execution_pending(*request->sequence))
         return false;
     std::optional<PauseAction> selected;
     std::optional<typename ResourceManagement::ReclaimCursor> local_reclaim;

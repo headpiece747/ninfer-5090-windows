@@ -421,8 +421,6 @@ bool Session::prepare_pause(SequenceHandle h, runtime::PauseAction action,
         released = p.footprint(host_victims, true);
     }
     auto& sequence = p.sequence(h);
-    sequence.capture.reset();
-    sequence.capture_pending = false;
     ContextDemand demand;
     if (action.kind != runtime::PauseKind::ReleaseAndReplay) {
         for (std::uint32_t pool = 0; pool < p.pool_count(); ++pool)
@@ -442,6 +440,8 @@ bool Session::prepare_pause(SequenceHandle h, runtime::PauseAction action,
         checkpoint = p.prepare_checkpoint(p.sequence(h));
         if (!checkpoint.record.valid()) return false;
     }
+    sequence.capture.reset();
+    sequence.capture_pending = false;
     p.pause_reservation.emplace(
         detail::SessionImpl::PauseReservation{.sequence   = h,
                                               .action     = action,
@@ -455,6 +455,10 @@ bool Session::prepare_pause(SequenceHandle h, runtime::PauseAction action,
 bool Session::start_pause(SequenceHandle h, runtime::PauseAction action) {
     auto& p = *impl_;
     if (p.operation || execution_pending(h)) return false;
+    auto& s = p.sequence(h);
+    if (s.phase != detail::Phase::Prefill && s.phase != detail::Phase::Replay &&
+        s.phase != detail::Phase::Active)
+        throw std::logic_error("pause requires a retired committed boundary");
     if (!p.pause_reservation && !prepare_pause(h, action)) return false;
     if (p.pause_reservation->sequence != h || p.pause_reservation->action != action)
         throw std::logic_error("pause does not match its preparation");
@@ -464,7 +468,6 @@ bool Session::start_pause(SequenceHandle h, runtime::PauseAction action) {
     auto checkpoint = std::move(p.pause_reservation->checkpoint);
     auto target_ids = std::move(p.pause_reservation->targets);
     p.pause_reservation.reset();
-    auto& s       = p.sequence(h);
     auto paused   = std::make_unique<detail::Suspended>();
     paused->owner = &p;
     paused->frontier =

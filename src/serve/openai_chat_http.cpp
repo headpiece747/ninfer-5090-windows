@@ -39,7 +39,7 @@ void HttpServer::handle_chat_completions(const httplib::Request& req, httplib::R
                                 .model                  = request.model,
                                 .stream                 = request.stream,
                                 .output_tokens_explicit = request.output_tokens_explicit};
-    observations_.preparing(req_id, "openai_chat_completions", metadata);
+    auto preparing = begin_preparing(req_id, "openai_chat_completions", metadata);
     PreparedRequest prepared;
     try {
         ninfer::GenerationObservationOptions observation{
@@ -56,6 +56,7 @@ void HttpServer::handle_chat_completions(const httplib::Request& req, httplib::R
     } catch (const ApiException& exception) {
         record_request_rejected(make_request_rejection_log_context(
             req_id, "openai_chat_completions", request.generation, metadata, exception.error()));
+        preparing.dismiss();
         write_openai_error(res, exception.error());
         return;
     } catch (const std::exception& exception) {
@@ -65,6 +66,7 @@ void HttpServer::handle_chat_completions(const httplib::Request& req, httplib::R
         error.message = exception.what();
         record_request_rejected(make_request_rejection_log_context(
             req_id, "openai_chat_completions", request.generation, metadata, error));
+        preparing.dismiss();
         write_openai_error(res, error);
         return;
     }
@@ -73,6 +75,7 @@ void HttpServer::handle_chat_completions(const httplib::Request& req, httplib::R
     metadata.response_id                      = identity.id;
     auto lifecycle                            = begin_request(make_request_log_context(
         req_id, "openai_chat_completions", request.generation, metadata, prepared));
+    preparing.dismiss();
 
     GenerationOutcome aggregate;
     try {

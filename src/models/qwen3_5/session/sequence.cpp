@@ -153,6 +153,7 @@ void SessionImpl::release_sequence_state(SequenceState& state) noexcept {
 void SessionImpl::release_sequence_kv(SequenceState& state) noexcept { state.kv.reset(); }
 
 void SessionImpl::clear_lane(SequenceState& state, RequestControl& request) noexcept {
+    if (pause_reservation_ && pause_reservation_->sequence == state.id) pause_reservation_.reset();
     vision_window.revoke({state.id, state.residency});
     const auto lane = state.lane;
     if (!closing && state.residency.generation) release_residency(state.residency);

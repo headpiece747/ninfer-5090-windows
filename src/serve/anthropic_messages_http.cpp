@@ -62,7 +62,7 @@ void HttpServer::handle_messages(const httplib::Request& req, httplib::Response&
                                 .model                  = request.model,
                                 .stream                 = request.stream,
                                 .output_tokens_explicit = request.output_tokens_explicit};
-    observations_.preparing(req_id, "anthropic_messages", metadata);
+    auto preparing = begin_preparing(req_id, "anthropic_messages", metadata);
     PreparedRequest prepared;
     try {
         prepared = service_->prepare(
@@ -76,6 +76,7 @@ void HttpServer::handle_messages(const httplib::Request& req, httplib::Response&
         const ApiError error = normalize_anthropic_error(exception.error());
         record_request_rejected(make_request_rejection_log_context(
             req_id, "anthropic_messages", request.generation, metadata, error));
+        preparing.dismiss();
         write_anthropic_error(res, error, request_id);
         return;
     } catch (const std::exception& exception) {
@@ -85,6 +86,7 @@ void HttpServer::handle_messages(const httplib::Request& req, httplib::Response&
         error.message = exception.what();
         record_request_rejected(make_request_rejection_log_context(
             req_id, "anthropic_messages", request.generation, metadata, error));
+        preparing.dismiss();
         write_anthropic_error(res, error, request_id);
         return;
     }
@@ -96,6 +98,7 @@ void HttpServer::handle_messages(const httplib::Request& req, httplib::Response&
 
     auto lifecycle = begin_request(make_request_log_context(
         req_id, "anthropic_messages", request.generation, metadata, prepared));
+    preparing.dismiss();
 
     GenerationOutcome aggregate;
     try {

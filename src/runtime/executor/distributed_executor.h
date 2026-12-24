@@ -111,6 +111,8 @@ public:
         flight.command  = envelope.command;
         flight.phase    = Phase::Running;
         flight.supplied = true;
+        std::fill(flight.consumed.begin(), flight.consumed.end(), std::nullopt);
+        flight.consumed_published = false;
         ++next_command_;
         try {
             send(messages, true);
@@ -524,6 +526,7 @@ private:
                         f.phase    = Phase::Decision;
                         events_.emplace_back(std::move(value));
                     } else if constexpr (std::is_same_v<T, DecisionConsumed>) {
+                        if (f.phase == Phase::Discarding) return;
                         if (!f.decision || value.stage != f.decision->stage || f.consumed.at(rank))
                             throw std::logic_error("decision consumption arrived out of order");
                         f.consumed[rank] = std::move(value);
@@ -540,13 +543,16 @@ private:
                                     else
                                         found->bytes += row.bytes;
                                 }
+                            f.decision.reset();
+                            std::fill(f.consumed.begin(), f.consumed.end(), std::nullopt);
                             f.consumed_published = true;
-                            if (f.phase != Phase::Discarding)
-                                events_.emplace_back(std::move(combined));
+                            events_.emplace_back(std::move(combined));
                             publish_result(f);
                         }
                     } else if constexpr (std::is_same_v<T, ResultReady<Types>>) {
                         if (f.phase == Phase::Discarding) return;
+                        if (f.phase != Phase::Running)
+                            throw std::logic_error("result arrived out of order");
                         if (f.ticket.frame.kind == FrameKind::Context) {
                             if (f.context_results.at(rank))
                                 throw std::logic_error("duplicate context result");

@@ -123,6 +123,7 @@ void SessionImpl::submit_releases() {
 
 void SessionImpl::clear(Sequence& s) noexcept {
     s.computing = false;
+    if (pause_reservation && pause_reservation->sequence.value == s.id) pause_reservation.reset();
     if (const auto found = resident_sequences.find(s.id);
         found != resident_sequences.end() && found->second == &s)
         resident_sequences.erase(found);

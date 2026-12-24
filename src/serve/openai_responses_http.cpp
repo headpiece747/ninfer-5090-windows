@@ -269,7 +269,7 @@ void HttpServer::handle_responses(const httplib::Request& req, httplib::Response
         .output_tokens_explicit            = request.requested_max_output_tokens.has_value(),
         .preserve_thinking_semantic_change = resolved.preserve_thinking_semantic_change,
     };
-    observations_.preparing(req_id, "openai_responses", metadata);
+    auto preparing = begin_preparing(req_id, "openai_responses", metadata);
     PreparedRequest prepared;
     try {
         prepared = service_->prepare(
@@ -283,12 +283,14 @@ void HttpServer::handle_responses(const httplib::Request& req, httplib::Response
         const ApiError error = responses_error(exception.error());
         record_request_rejected(make_request_rejection_log_context(
             req_id, "openai_responses", resolved.generation, metadata, error));
+        preparing.dismiss();
         write_openai_error(res, error);
         return;
     } catch (const std::exception& exception) {
         const ApiError error = internal_error(exception);
         record_request_rejected(make_request_rejection_log_context(
             req_id, "openai_responses", resolved.generation, metadata, error));
+        preparing.dismiss();
         write_openai_error(res, error);
         return;
     }
@@ -296,6 +298,7 @@ void HttpServer::handle_responses(const httplib::Request& req, httplib::Response
     const std::int64_t created = unix_time_now();
     auto lifecycle             = begin_request(make_request_log_context(
         req_id, "openai_responses", resolved.generation, metadata, prepared));
+    preparing.dismiss();
     resolved.generation.messages.clear();
 
     GenerationOutcome aggregate;

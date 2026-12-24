@@ -579,6 +579,7 @@ SessionImpl::~SessionImpl() {
 
 void SessionImpl::fail_all_cleanup() noexcept {
     closing = true;
+    pause_reservation_.reset();
     if (executor_) {
         try {
             executor().drain();

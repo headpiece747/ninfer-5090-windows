@@ -40,6 +40,14 @@ def _strip_cpp_comment(line: str) -> str:
 
 def scan_cpp_file(path: Path, text: str) -> list[str]:
     """Return portability/safety violations for a single C++/CUDA source file."""
+    if (
+        "__int128" not in text
+        and "setenv" not in text
+        and "posix_fadvise" not in text
+        and "__builtin_prefetch" not in text
+        and "string_view" not in text
+    ):
+        return []
     violations: list[str] = []
     # Track preprocessor guard stack: each entry is (win_guard, else_branch, inverted)
     guard_stack: list[tuple[bool, bool, bool]] = []
@@ -136,6 +144,8 @@ def run_checks(repo: Path) -> list[str]:
         for p in root.rglob("*"):
             if p.suffix.lower() in PS_EXTS and p.is_file():
                 text = p.read_text(encoding="utf-8", errors="replace")
+                if "set-content" not in text.lower():
+                    continue
                 for lineno, line in enumerate(text.splitlines(), 1):
                     if SET_CONTENT_UTF8_RE.search(line):
                         violations.append(

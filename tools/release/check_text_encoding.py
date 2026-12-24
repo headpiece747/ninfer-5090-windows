@@ -36,6 +36,7 @@ and re-runnable.
 from __future__ import annotations
 
 import argparse
+import re
 import subprocess
 from pathlib import Path
 from xml.etree import ElementTree
@@ -205,10 +206,15 @@ def to_text(raw: bytes) -> str:
     return "".join(out)
 
 
+C1_RE = re.compile(r"[\x80-\x9f]")
+
+
 def count_markers(text: str) -> int:
     """Count every marker occurrence, so a repair can only be accepted as progress."""
+    if text.isascii():
+        return 0
     total = sum(text.count(sequence) for sequence in MOJIBAKE_SEQUENCES)
-    total += sum(1 for char in text if C1_RANGE[0] <= ord(char) <= C1_RANGE[1])
+    total += len(C1_RE.findall(text))
     return total
 
 

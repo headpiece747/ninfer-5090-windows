@@ -12,6 +12,7 @@
 // which made every dividend below 2^128 look larger than a 10^20 divisor and returned a zero
 // quotient".
 #include "core/uint128.h"
+#include <random>
 
 #include <cstdint>
 #include <iostream>
@@ -82,6 +83,29 @@ int main() {
     failures += check(divisor > divisor - kOne, "a larger value did not compare greater");
     failures += check(divisor - kOne < divisor, "a smaller value did not compare less");
     failures += check(divisor >= divisor && divisor <= divisor, "a value did not compare equal to itself");
+
+    // Seeded property checks over 2,000 random 128-bit values.
+    std::mt19937_64 rng(20261224ULL);
+    auto next_u128 = [&]() -> Uint128 {
+        const auto hi = rng();
+        const auto lo = rng();
+        return (Uint128{hi} << 64) + Uint128{lo};
+    };
+    for (int i = 0; i < 2000; ++i) {
+        const Uint128 a = next_u128();
+        const Uint128 b = next_u128();
+        const Uint128 c = next_u128();
+        failures += check((a + b) - b == a, "add/sub inverse property failed");
+        failures += check(a + b == b + a, "add commutativity property failed");
+        failures += check(a * b == b * a, "mul commutativity property failed");
+        failures += check(a * (b + c) == a * b + a * c, "mul distributivity property failed");
+        const std::uint64_t d64 = rng() | 1ULL;
+        failures += check((a / d64) * d64 + (a % d64) == a && (a % d64) < Uint128{d64},
+                          "64-bit div/mod property failed");
+        const Uint128 d128 = b == Uint128{0} ? kOne : b;
+        failures += check((a / d128) * d128 + (a % d128) == a && (a % d128) < d128,
+                          "128-bit div/mod property failed");
+    }
 
     std::cout << (failures == 0 ? "OK" : "FAIL") << " uint128\n";
     return failures == 0 ? 0 : 1;

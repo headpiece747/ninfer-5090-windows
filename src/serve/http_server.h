@@ -73,6 +73,29 @@ private:
         std::atomic<State> state_{State::Pending};
     };
 
+    class PreparingScope {
+    public:
+        PreparingScope(HttpServer& owner, std::uint64_t request_id) noexcept
+            : owner_(&owner), request_id_(request_id) {}
+        PreparingScope(const PreparingScope&)            = delete;
+        PreparingScope& operator=(const PreparingScope&) = delete;
+        PreparingScope(PreparingScope&& other) noexcept
+            : owner_(other.owner_), request_id_(other.request_id_) {
+            other.owner_ = nullptr;
+        }
+        PreparingScope& operator=(PreparingScope&&) = delete;
+        ~PreparingScope() {
+            if (owner_) { owner_->observations_.rejected(request_id_); }
+        }
+        void dismiss() noexcept { owner_ = nullptr; }
+
+    private:
+        HttpServer* owner_        = nullptr;
+        std::uint64_t request_id_ = 0;
+    };
+
+    [[nodiscard]] PreparingScope begin_preparing(std::uint64_t request_id, std::string protocol,
+                                                 const RequestLogMetadata& metadata);
     [[nodiscard]] std::shared_ptr<RequestLifecycle> begin_request(RequestLogContext context);
 
     void register_routes();
