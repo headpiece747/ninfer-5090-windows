@@ -1,6 +1,6 @@
 {
-  "recorded": "2026-12-07",
-  "suite_size": 240,
+  "recorded": "2026-12-19",
+  "suite_size": 243,
   "known_failures": {
     "ninfer_qwen3_5_dflash_real_test": {
       "case": "dflash real route",
@@ -177,6 +177,11 @@
       "date": "2026-12-07",
       "count": 7,
       "note": "upstream/dev merge (68 commits through dc60e8e94) renames ninfer_qwen4_exp_* tests to ninfer_qwen4_* (excluding ninfer_ple_disk_prepare_* on MSVC), adds ninfer_dense_qwen4_loading_test, ninfer_dense-gpu_qwen4_loading_test, ninfer_ple_{disk_table,upload}_test, ninfer_qwen4_graph_decision_{ordinary,mtp}_real_test, ninfer_qwen4_dflash2_real_test, and other op/frontend tests for a net +7 (233 -> 240). All 7 skipped Qwen4 real-model tests join optional_tests (skip 77 without a Qwen4 checkpoint). Full test_v3.cmd covers 240 tests: 227 pass, 10 optional skip, and 3 artifact-bound known_failures."
+    },
+    {
+      "date": "2026-12-19",
+      "count": 3,
+      "note": "upstream/master merge (8 commits through 06013e643) adds ninfer_q8_row_test (tests/cmake/CoreTests.cmake), ninfer_qwen4_ngram_override_host_test, and ninfer_qwen4_ngram_override_gpu_test (tests/models/qwen4/tests.cmake) for a net +3 (240 -> 243)."
     }
   ]
 }

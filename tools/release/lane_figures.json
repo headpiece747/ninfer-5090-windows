@@ -2,11 +2,11 @@
   "what": "The shipped lanes' measured figures, each with the identity of what it was measured on.",
   "engine": {
     "file": "C:\\AI\\ninfer-v3-windows\\build\\apps\\ninfer-serve.exe",
-    "sha256": "53773912b53b32695e773a43c875a7f88448023846ac6c0d20929d56544350f6",
-    "bytes": 11787264,
-    "built_utc": "2026-12-08T15:00:56Z"
+    "sha256": "8c6e0f10b4ab294a305b761bb8edef99e925559316ac12073f02df4196b6af02",
+    "bytes": 11820032,
+    "built_utc": "2026-12-19T20:42:07Z"
   },
-  "measured_utc": "2026-12-08T15:54:02Z",
+  "measured_utc": "2026-12-19T21:30:46Z",
   "lanes": {
     "start_quasar_v3_dflash2_vision.bat": {
       "artifact": {
@@ -16,52 +16,52 @@
       },
       "cells": {
         "code": {
-          "decode_avg": 262.8,
+          "decode_avg": 261.3,
           "accept_rate": 0.3793,
-          "spread": 4.2,
+          "spread": 2.5,
           "decode_tps": [
-            260.0,
-            264.1,
-            264.2
+            260.7,
+            260.3,
+            262.8
           ],
           "sampling": "default",
           "source": "measured"
         },
         "long-code": {
-          "decode_avg": 209.0,
+          "decode_avg": 205.2,
           "accept_rate": 0.2749,
-          "spread": 0.2,
+          "spread": 4.0,
           "decode_tps": [
-            208.9,
-            209.1,
-            209.1
+            207.5,
+            204.7,
+            203.5
           ],
           "sampling": "default",
           "source": "measured"
         },
         "long-chinese": {
-          "decode_avg": 198.6,
+          "decode_avg": 196.0,
           "accept_rate": 0.263,
-          "spread": 1.4,
+          "spread": 2.1,
           "decode_tps": [
-            197.9,
-            198.6,
-            199.3
+            194.7,
+            196.4,
+            196.8
           ],
           "sampling": "default",
           "source": "measured"
         }
       },
       "gpu_state": {
-        "before": "46.52, 772 MHz, 7001 MHz, 77.19 W, 1 %, P3",
-        "after": "49.96, 765 MHz, 7001 MHz, 85.48 W, 1 %, P3"
+        "before": "48.82, 885 MHz, 14001 MHz, 86.43 W, 1 %, P3",
+        "after": "52.47, 1102 MHz, 7001 MHz, 78.83 W, 2 %, P3"
       },
       "capacity": {
         "kv_tokens": 382588,
         "runtime_gib": 11.4,
-        "free_gib": 1.21
+        "free_gib": 1.05
       },
-      "run_level_pct": 0.7
+      "run_level_pct": -0.6
     },
     "start_quasar_v3_mtp4_vision.bat": {
       "artifact": {
@@ -71,52 +71,52 @@
       },
       "cells": {
         "code": {
-          "decode_avg": 220.4,
+          "decode_avg": 217.4,
           "accept_rate": 0.6951,
-          "spread": 1.4,
+          "spread": 3.4,
           "decode_tps": [
-            219.5,
-            220.9,
-            220.8
+            219.0,
+            215.6,
+            217.7
           ],
           "sampling": "default",
           "source": "measured"
         },
         "long-code": {
-          "decode_avg": 169.2,
-          "accept_rate": 0.3806,
-          "spread": 1.4,
+          "decode_avg": 163.4,
+          "accept_rate": 0.3681,
+          "spread": 14.7,
           "decode_tps": [
-            169.7,
-            168.3,
-            169.7
+            169.2,
+            154.5,
+            166.5
           ],
           "sampling": "default",
           "source": "measured"
         },
         "long-chinese": {
-          "decode_avg": 232.1,
-          "accept_rate": 0.637,
-          "spread": 2.3,
+          "decode_avg": 230.8,
+          "accept_rate": 0.6389,
+          "spread": 1.2,
           "decode_tps": [
-            232.9,
-            230.6,
-            232.8
+            231.4,
+            230.2,
+            230.7
           ],
           "sampling": "default",
           "source": "measured"
         }
       },
       "gpu_state": {
-        "before": "49.96, 765 MHz, 7001 MHz, 85.48 W, 1 %, P3",
-        "after": "53.81, 780 MHz, 7001 MHz, 88.88 W, 1 %, P3"
+        "before": "52.47, 1102 MHz, 7001 MHz, 78.83 W, 2 %, P3",
+        "after": "46.93, 862 MHz, 7001 MHz, 81.57 W, 2 %, P3"
       },
       "capacity": {
         "kv_tokens": 320398,
         "runtime_gib": 12.3,
-        "free_gib": 1.14
+        "free_gib": 0.99
       },
-      "run_level_pct": 0.6
+      "run_level_pct": -1.4
     },
     "start_ninfer_v3_dflash2_vision.bat": {
       "artifact": {
@@ -126,52 +126,52 @@
       },
       "cells": {
         "code": {
-          "decode_avg": 407.3,
+          "decode_avg": 403.7,
           "accept_rate": 0.5392,
-          "spread": 0.7,
+          "spread": 5.4,
           "decode_tps": [
+            401.7,
             407.1,
-            407.8,
-            407.1
+            402.2
           ],
           "sampling": "default",
           "source": "measured"
         },
         "long-code": {
-          "decode_avg": 256.0,
+          "decode_avg": 253.8,
           "accept_rate": 0.3064,
-          "spread": 3.9,
+          "spread": 2.5,
           "decode_tps": [
-            257.5,
-            253.6,
-            256.9
+            255.2,
+            253.5,
+            252.7
           ],
           "sampling": "default",
           "source": "measured"
         },
         "long-chinese": {
-          "decode_avg": 185.1,
-          "accept_rate": 0.2021,
-          "spread": 20.2,
+          "decode_avg": 181.9,
+          "accept_rate": 0.1989,
+          "spread": 9.6,
           "decode_tps": [
-            179.3,
-            177.9,
-            198.1
+            178.4,
+            179.2,
+            188.0
           ],
           "sampling": "default",
           "source": "measured"
         }
       },
       "gpu_state": {
-        "before": "53.81, 780 MHz, 7001 MHz, 88.88 W, 1 %, P3",
-        "after": "53.02, 787 MHz, 14001 MHz, 93.60 W, 1 %, P0"
+        "before": "46.93, 862 MHz, 7001 MHz, 81.57 W, 2 %, P3",
+        "after": "51.89, 862 MHz, 7001 MHz, 85.65 W, 2 %, P3"
       },
       "capacity": {
         "kv_tokens": 295609,
         "runtime_gib": 11.2,
-        "free_gib": 1.39
+        "free_gib": 1.52
       },
-      "run_level_pct": 1.2
+      "run_level_pct": -0.9
     },
     "start_ninfer_v3_mtp4_vision.bat": {
       "artifact": {
@@ -181,52 +181,52 @@
       },
       "cells": {
         "code": {
-          "decode_avg": 203.7,
-          "accept_rate": 0.6478,
-          "spread": 2.2,
+          "decode_avg": 168.9,
+          "accept_rate": 0.6775,
+          "spread": 0.6,
           "decode_tps": [
-            204.4,
-            202.2,
-            204.3
+            169.1,
+            169.1,
+            168.5
           ],
           "sampling": "default",
           "source": "measured"
         },
         "long-code": {
-          "decode_avg": 161.6,
-          "accept_rate": 0.3636,
-          "spread": 50.8,
+          "decode_avg": 188.4,
+          "accept_rate": 0.4855,
+          "spread": 2.0,
           "decode_tps": [
-            191.8,
-            152.1,
-            141.0
+            188.7,
+            189.2,
+            187.2
           ],
           "sampling": "default",
           "source": "measured"
         },
         "long-chinese": {
-          "decode_avg": 175.3,
-          "accept_rate": 0.4521,
-          "spread": 4.7,
+          "decode_avg": 143.7,
+          "accept_rate": 0.3398,
+          "spread": 18.8,
           "decode_tps": [
-            172.2,
-            176.8,
-            176.9
+            146.7,
+            151.6,
+            132.8
           ],
           "sampling": "default",
           "source": "measured"
         }
       },
       "gpu_state": {
-        "before": "53.02, 787 MHz, 14001 MHz, 93.60 W, 1 %, P0",
-        "after": "54.92, 787 MHz, 7001 MHz, 85.58 W, 1 %, P3"
+        "before": "51.89, 862 MHz, 7001 MHz, 85.65 W, 2 %, P3",
+        "after": "54.71, 945 MHz, 7001 MHz, 93.78 W, 1 %, P3"
       },
       "capacity": {
-        "kv_tokens": 299593,
-        "runtime_gib": 11.6,
-        "free_gib": 1.36
+        "kv_tokens": 295432,
+        "runtime_gib": 11.4,
+        "free_gib": 1.26
       },
-      "run_level_pct": -20.9
+      "run_level_pct": -17.1
     },
     "start_swift_v3_dflash2_vision.bat": {
       "artifact": {
@@ -236,52 +236,52 @@
       },
       "cells": {
         "code": {
-          "decode_avg": 392.1,
+          "decode_avg": 392.2,
           "accept_rate": 0.6468,
-          "spread": 9.4,
+          "spread": 1.6,
           "decode_tps": [
-            392.0,
-            396.9,
-            387.5
+            391.8,
+            391.6,
+            393.2
           ],
           "sampling": "default",
           "source": "measured"
         },
         "long-code": {
-          "decode_avg": 222.5,
+          "decode_avg": 220.1,
           "accept_rate": 0.3112,
-          "spread": 0.3,
+          "spread": 1.6,
           "decode_tps": [
-            222.4,
-            222.7,
-            222.4
+            220.8,
+            220.4,
+            219.2
           ],
           "sampling": "default",
           "source": "measured"
         },
         "long-chinese": {
-          "decode_avg": 201.3,
+          "decode_avg": 198.3,
           "accept_rate": 0.2719,
-          "spread": 2.0,
+          "spread": 2.3,
           "decode_tps": [
-            202.4,
-            201.2,
-            200.4
+            198.7,
+            197.0,
+            199.3
           ],
           "sampling": "default",
           "source": "measured"
         }
       },
       "gpu_state": {
-        "before": "54.92, 787 MHz, 7001 MHz, 85.58 W, 1 %, P3",
-        "after": "53.02, 795 MHz, 7001 MHz, 92.85 W, 1 %, P3"
+        "before": "54.54, 990 MHz, 7001 MHz, 86.98 W, 2 %, P3",
+        "after": "51.42, 1080 MHz, 7001 MHz, 81.20 W, 2 %, P3"
       },
       "capacity": {
-        "kv_tokens": 301186,
-        "runtime_gib": 11.4,
-        "free_gib": 1.15
+        "kv_tokens": 295609,
+        "runtime_gib": 11.2,
+        "free_gib": 1.23
       },
-      "run_level_pct": -0.2
+      "run_level_pct": 0.0
     },
     "start_swift_v3_mtp4_vision.bat": {
       "artifact": {
@@ -291,52 +291,52 @@
       },
       "cells": {
         "code": {
-          "decode_avg": 220.5,
-          "accept_rate": 0.5264,
-          "spread": 2.3,
+          "decode_avg": 217.4,
+          "accept_rate": 0.5255,
+          "spread": 2.5,
           "decode_tps": [
-            219.7,
-            219.9,
-            222.0
+            216.2,
+            218.7,
+            217.3
           ],
           "sampling": "default",
           "source": "measured"
         },
         "long-code": {
-          "decode_avg": 152.1,
-          "accept_rate": 0.3306,
-          "spread": 7.5,
+          "decode_avg": 155.7,
+          "accept_rate": 0.3437,
+          "spread": 25.9,
           "decode_tps": [
-            151.3,
-            148.7,
-            156.2
+            143.8,
+            153.6,
+            169.7
           ],
           "sampling": "default",
           "source": "measured"
         },
         "long-chinese": {
-          "decode_avg": 151.7,
-          "accept_rate": 0.3432,
-          "spread": 17.2,
+          "decode_avg": 141.1,
+          "accept_rate": 0.317,
+          "spread": 23.8,
           "decode_tps": [
-            156.7,
-            140.6,
-            157.8
+            156.5,
+            132.7,
+            134.0
           ],
           "sampling": "default",
           "source": "measured"
         }
       },
       "gpu_state": {
-        "before": "53.02, 795 MHz, 7001 MHz, 92.85 W, 1 %, P3",
-        "after": "55.45, 907 MHz, 7001 MHz, 81.67 W, 1 %, P3"
+        "before": "51.42, 1080 MHz, 7001 MHz, 81.20 W, 2 %, P3",
+        "after": "53.93, 1020 MHz, 7001 MHz, 100.66 W, 2 %, P3"
       },
       "capacity": {
         "kv_tokens": 406590,
         "runtime_gib": 12.3,
-        "free_gib": 1.34
+        "free_gib": 0.915
       },
-      "run_level_pct": 12.6
+      "run_level_pct": -1.4
     },
     "start_nvidia_v3_dflash2_vision.bat": {
       "artifact": {
@@ -346,52 +346,52 @@
       },
       "cells": {
         "code": {
-          "decode_avg": 390.9,
+          "decode_avg": 392.0,
           "accept_rate": 0.5273,
-          "spread": 7.4,
+          "spread": 2.6,
           "decode_tps": [
-            388.8,
-            395.7,
-            388.3
+            393.5,
+            391.5,
+            390.9
           ],
           "sampling": "default",
           "source": "measured"
         },
         "long-code": {
-          "decode_avg": 254.6,
+          "decode_avg": 250.5,
           "accept_rate": 0.3044,
-          "spread": 0.1,
+          "spread": 2.6,
           "decode_tps": [
-            254.7,
-            254.6,
-            254.6
+            251.2,
+            251.4,
+            248.8
           ],
           "sampling": "default",
           "source": "measured"
         },
         "long-chinese": {
-          "decode_avg": 181.6,
-          "accept_rate": 0.193,
-          "spread": 0.3,
+          "decode_avg": 167.0,
+          "accept_rate": 0.1731,
+          "spread": 16.8,
           "decode_tps": [
-            181.7,
-            181.4,
-            181.6
+            161.1,
+            162.1,
+            177.9
           ],
           "sampling": "default",
           "source": "measured"
         }
       },
       "gpu_state": {
-        "before": "55.45, 907 MHz, 7001 MHz, 81.67 W, 1 %, P3",
-        "after": "54.54, 772 MHz, 7001 MHz, 75.03 W, 1 %, P3"
+        "before": "53.32, 952 MHz, 7001 MHz, 83.02 W, 1 %, P3",
+        "after": "53.02, 802 MHz, 7001 MHz, 88.96 W, 1 %, P3"
       },
       "capacity": {
         "kv_tokens": 301186,
         "runtime_gib": 11.4,
-        "free_gib": 1.21
+        "free_gib": 1.03
       },
-      "run_level_pct": -0.3
+      "run_level_pct": 0.3
     },
     "start_nvidia_v3_mtp4_vision.bat": {
       "artifact": {
@@ -401,58 +401,58 @@
       },
       "cells": {
         "code": {
-          "decode_avg": 197.7,
+          "decode_avg": 195.2,
           "accept_rate": 0.588,
           "spread": 2.4,
           "decode_tps": [
-            198.4,
-            196.1,
-            198.5
+            193.7,
+            195.8,
+            196.1
           ],
           "sampling": "default",
           "source": "measured"
         },
         "long-code": {
-          "decode_avg": 162.8,
-          "accept_rate": 0.3595,
-          "spread": 16.6,
+          "decode_avg": 160.1,
+          "accept_rate": 0.3583,
+          "spread": 18.4,
           "decode_tps": [
-            172.6,
-            156.0,
-            159.9
+            166.5,
+            165.7,
+            148.1
           ],
           "sampling": "default",
           "source": "measured"
         },
         "long-chinese": {
-          "decode_avg": 211.4,
+          "decode_avg": 209.4,
           "accept_rate": 0.5491,
-          "spread": 2.0,
+          "spread": 1.7,
           "decode_tps": [
-            210.4,
-            211.3,
-            212.4
+            208.4,
+            210.1,
+            209.6
           ],
           "sampling": "default",
           "source": "measured"
         }
       },
       "gpu_state": {
-        "before": "54.54, 772 MHz, 7001 MHz, 75.03 W, 1 %, P3",
-        "after": "52.50, 840 MHz, 7001 MHz, 89.27 W, 1 %, P3"
+        "before": "53.02, 802 MHz, 7001 MHz, 88.96 W, 1 %, P3",
+        "after": "53.93, 937 MHz, 7001 MHz, 89.68 W, 2 %, P3"
       },
       "capacity": {
         "kv_tokens": 406590,
         "runtime_gib": 12.3,
-        "free_gib": 1.16
+        "free_gib": 0.977
       },
-      "run_level_pct": 0.8
+      "run_level_pct": -1.3
     }
   },
   "run_level": {
     "lanes": 8,
-    "median_vs_table_pct": 0.7,
-    "min_pct": -20.9,
-    "max_pct": 12.6
+    "median_vs_table_pct": -0.9,
+    "min_pct": -17.1,
+    "max_pct": 0.3
   }
 }

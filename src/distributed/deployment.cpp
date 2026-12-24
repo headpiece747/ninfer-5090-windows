@@ -25,6 +25,12 @@ void validate_deployment(const DeploymentOptions& options) {
         };
         if (!is_abs(node.worker) || !is_abs(node.artifact))
             fail("node worker and artifact paths must be absolute");
+        if (!node.ngram_table.empty()) {
+            if (!is_abs(node.ngram_table))
+                fail("node ngram_table path must be absolute");
+            if (node.ngram_table.extension() != ".ninfer")
+                fail("node ngram_table must be a .ninfer artifact");
+        }
         if (node.id == options.coordinator_node) {
             if (!node.ssh.empty()) fail("coordinator node must use local launch");
         } else if (node.ssh.empty() || node.ssh.front() == '-') {

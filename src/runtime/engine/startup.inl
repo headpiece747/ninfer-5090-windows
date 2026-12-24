@@ -323,6 +323,7 @@ BuiltModel<typename Setup::Types> build_local_model(const artifact::Reader& read
 #endif
         }
         rank_reader = std::make_unique<artifact::Reader>(node.artifact);
+        if (!node.ngram_table.empty()) options.ngram_table_path = node.ngram_table;
     }
     Setup setup(reader, rank_reader ? *rank_reader : reader, options, Device::cuda(options.device));
     std::unique_ptr<DeviceContext> device_owner;

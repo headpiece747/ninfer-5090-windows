@@ -27,6 +27,13 @@ ninfer::product::ServeOptions serve(std::vector<std::string> arguments) {
     return ninfer::product::parse_serve_options(static_cast<int>(argv.size()), argv.data());
 }
 
+ninfer::product::ParsedLaunchOptions parse_launch(std::vector<std::string> arguments,
+                                                  ninfer::product::EntryPoint entry) {
+    std::vector<char*> argv;
+    for (auto& argument : arguments) argv.push_back(argument.data());
+    return ninfer::product::parse_launch_options(static_cast<int>(argv.size()), argv.data(), entry);
+}
+
 void require(bool condition, const char* message) {
     if (!condition) throw std::runtime_error(message);
 }
@@ -62,19 +69,33 @@ struct Files {
 
 void test_ple_placement(const Files& files) {
     const auto path = files.write("[model]\npath = \"model.ninfer\"\n"
+                                  "ngram_table = \"override.ngram-q8.ninfer\"\n"
                                   "[engine]\nple_placement = \"host\"\n");
     using ninfer::PlePlacement;
-    require(parse({"ninfer", "model.ninfer", "--prompt", "hello"}).launch.engine.ple_placement ==
-                PlePlacement::Auto,
+    const auto defaults = parse({"ninfer", "model.ninfer", "--prompt", "hello"});
+    require(defaults.launch.engine.ple_placement == PlePlacement::Auto,
             "default PLE placement differs");
+    require(defaults.launch.engine.ngram_table_path.empty(),
+            "default ngram_table_path should be empty");
     const auto config = parse({"ninfer", "--config", path.string(), "--prompt", "hello"});
     require(config.launch.engine.ple_placement == PlePlacement::Host, "TOML did not select Host");
+    require(config.launch.engine.ngram_table_path ==
+                (files.root / "override.ngram-q8.ninfer").lexically_normal(),
+            "TOML did not resolve relative ngram_table path");
     using namespace ninfer::product;
     const auto rendered = format_configuration(configuration_view(config));
     require(rendered.find("ple_placement") != std::string::npos &&
                 rendered.find("host", rendered.find("ple_placement")) != std::string::npos,
             "startup config omitted Host placement");
+    require(rendered.find("ngram_table") != std::string::npos &&
+                rendered.find("override.ngram-q8.ninfer") != std::string::npos,
+            "startup config omitted ngram_table");
+    const auto cleared = parse({"ninfer", "--config", path.string(), "--prompt", "hello",
+                                "--ngram-table", ""});
+    require(cleared.launch.engine.ngram_table_path.empty(),
+            "CLI empty --ngram-table did not clear TOML override");
     for (const auto [name, expected] : {std::pair{"auto", PlePlacement::Auto},
+                                        {"device", PlePlacement::Device},
                                         {"host", PlePlacement::Host},
                                         {"disk", PlePlacement::Disk}}) {
         require(parse({"ninfer", "--config", path.string(), "--prompt", "hello", "--ple-placement",
@@ -82,6 +103,13 @@ void test_ple_placement(const Files& files) {
                         .launch.engine.ple_placement == expected,
                 "CLI PLE placement did not override TOML");
     }
+    const auto perplexity = parse_launch(
+        {"ninfer-perplexity", "model.ninfer", "--ngram-table", "q8.ninfer", "--ple-placement",
+         "device"},
+        ninfer::product::EntryPoint::Perplexity);
+    require(perplexity.launch.engine.ple_placement == PlePlacement::Device &&
+                perplexity.launch.engine.ngram_table_path.filename() == "q8.ninfer",
+            "Perplexity entry point did not accept --ngram-table and --ple-placement device");
     require(rejection([] {
                 (void)parse(
                     {"ninfer", "model.ninfer", "--prompt", "hello", "--ple-placement", "gpu"});
@@ -496,6 +524,54 @@ device = 0
         const auto error = rejection([&] { parse({"ninfer", "--config", file.string()}); });
         require(error.find(file.string() + ":") != std::string::npos,
                 "deployment diagnostic lost its source location");
+    }
+
+    // Per-node ngram_table parsing, validation, display, and CLI override precedence.
+    auto ngram_source = source;
+    const auto first_art = ngram_source.find("artifact = '/home/neroued/ninfer/out/model.ninfer'");
+    ngram_source.insert(
+        first_art + std::string("artifact = '/home/neroued/ninfer/out/model.ninfer'").size(),
+        "\nngram_table = '/home/neroued/ninfer/out/node0.ngram-q8.ninfer'");
+    const auto second_art = ngram_source.rfind("artifact = '/home/neroued/ninfer/out/model.ninfer'");
+    ngram_source.insert(
+        second_art + std::string("artifact = '/home/neroued/ninfer/out/model.ninfer'").size(),
+        "\nngram_table = '/home/neroued/ninfer/out/node1.ngram-q8.ninfer'");
+    const auto ngram_path = files.write(ngram_source);
+    const auto ngram_cli  = parse({"ninfer", "--config", ngram_path.string()});
+    require(ngram_cli.launch.engine.deployment->nodes[0].ngram_table ==
+                "/home/neroued/ninfer/out/node0.ngram-q8.ninfer" &&
+                ngram_cli.launch.engine.deployment->nodes[1].ngram_table ==
+                    "/home/neroued/ninfer/out/node1.ngram-q8.ninfer",
+            "per-node ngram_table was not parsed");
+    const auto ngram_printed =
+        ninfer::product::format_configuration(ninfer::product::configuration_view(ngram_cli));
+    require(ngram_printed.find("nodes[0].ngram_table") != std::string::npos &&
+                ngram_printed.find("node1.ngram-q8.ninfer") != std::string::npos,
+            "per-node ngram_table missing from startup display");
+    const auto cleared_cli =
+        parse({"ninfer", "--config", ngram_path.string(), "--ngram-table", ""});
+    require(cleared_cli.launch.engine.ngram_table_path.empty() &&
+                cleared_cli.launch.engine.deployment->nodes[0].ngram_table.empty() &&
+                cleared_cli.launch.engine.deployment->nodes[1].ngram_table.empty(),
+            "CLI --ngram-table \"\" did not clear per-node TOML ngram_table");
+    const auto overridden_cli = parse(
+        {"ninfer", "--config", ngram_path.string(), "--ngram-table", "/tmp/cli.ngram-bf16.ninfer"});
+    require(overridden_cli.launch.engine.ngram_table_path ==
+                    std::filesystem::absolute("/tmp/cli.ngram-bf16.ninfer").lexically_normal() &&
+                overridden_cli.launch.engine.deployment->nodes[0].ngram_table.empty() &&
+                overridden_cli.launch.engine.deployment->nodes[1].ngram_table.empty(),
+            "CLI --ngram-table did not override per-node TOML ngram_table");
+    for (const auto& [before, after] : std::vector<std::pair<std::string, std::string>>{
+             {"ngram_table = '/home/neroued/ninfer/out/node0.ngram-q8.ninfer'",
+              "ngram_table = 'relative.ninfer'"},
+             {"ngram_table = '/home/neroued/ninfer/out/node0.ngram-q8.ninfer'",
+              "ngram_table = '/home/neroued/ninfer/out/node0.bin'"}}) {
+        auto invalid = ngram_source;
+        invalid.replace(invalid.find(before), before.size(), after);
+        const auto file  = files.write(invalid);
+        const auto error = rejection([&] { parse({"ninfer", "--config", file.string()}); });
+        require(error.find(file.string() + ":") != std::string::npos,
+                "invalid per-node ngram_table diagnostic lost its source location");
     }
 }
 

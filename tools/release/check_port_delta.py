@@ -417,7 +417,7 @@ def check(paths: dict[str, Entry], against: str, *, lost_since: str | None = Non
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--against", default=DEFAULT_UPSTREAM, help="upstream ref to compare")
+    parser.add_argument("--against", default=None, help="upstream ref to compare (default: baseline's 'against' or upstream/dev)")
     parser.add_argument("--json", type=Path, default=None, help="also write the entries as JSON")
     parser.add_argument(
         "--path",
@@ -474,6 +474,15 @@ def main() -> int:
             print(f"    {key:12s} {entry.get(key, '-')}")
         print(f"    reason       {' '.join(str(entry.get('reason', '')).split())[:500]}")
         return 1
+
+    if args.against is None:
+        if BASELINE.exists():
+            try:
+                args.against = str(json.loads(BASELINE.read_text(encoding="utf-8")).get("against") or DEFAULT_UPSTREAM)
+            except (OSError, json.JSONDecodeError):
+                args.against = DEFAULT_UPSTREAM
+        else:
+            args.against = DEFAULT_UPSTREAM
 
     # A release cut has no common ancestor with upstream: `main` is a squashed tree whose lineage was
     # rebuilt, so the delta is undefined rather than empty. Comparing anyway would report the port's

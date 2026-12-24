@@ -1,6 +1,6 @@
 {
-  "against": "upstream/dev",
-  "recorded": "2026-12-07",
+  "against": "upstream/master",
+  "recorded": "2026-12-19",
   "note": "Every upstream-owned path the port diverges from, and why. Filed by review. check_port_delta.py --check fails when a path is added here without a commit recording it, and equally when an entry no longer diverges -- a stale entry is worse than none, because it hides the next real change under an expected one.",
   "paths": {
     ".codex/hooks.json": {
@@ -651,7 +651,7 @@
     },
     "src/models/common/qwen/frontend/resources.cpp": {
       "status": "M",
-      "disposition": "windows",
+      "disposition": "unknown",
       "review": "windows",
       "reason": "MSVC C++20 operator==/!= ambiguity between nlohmann::json and std::string_view: convert kThinkClose/marker via std::string(...)."
     },
@@ -864,7 +864,7 @@
     },
     "src/ops/gated_residual/mix/fp8/kernel/encoded_down.cuh": {
       "status": "M",
-      "disposition": "windows",
+      "disposition": "unknown",
       "review": "windows",
       "reason": "Wraps Fp8TmaDescriptors with common::make_tma_kernel_param(maps) to avoid MSVC C2719 and uses the port's Fp8SplitKPlan name."
     },
@@ -882,13 +882,13 @@
     },
     "src/ops/gated_residual/mix/fp8/rtx5090/shapes/h2048.cu": {
       "status": "M",
-      "disposition": "product",
+      "disposition": "unknown",
       "review": "product",
       "reason": "Uses the port's Fp8A8SplitKSchedule name (fp8_schedule.cuh)."
     },
     "src/ops/gated_residual/mix/fp8/rtx5090/shapes/h5120.cu": {
       "status": "M",
-      "disposition": "product",
+      "disposition": "unknown",
       "review": "product",
       "reason": "Uses the port's Fp8A8SplitKSchedule name (fp8_schedule.cuh)."
     },
@@ -1002,7 +1002,7 @@
     },
     "src/ops/linear/kernels/fp8/rowwise_routes.cuh": {
       "status": "M",
-      "disposition": "windows",
+      "disposition": "unknown",
       "review": "windows",
       "reason": "Indexes the Routes array NTTP instead of range-for for MSVC C++20 compatibility, and calls fp8_split_k_plan."
     },
@@ -1084,6 +1084,12 @@
       "review": "windows",
       "reason": "Gives PairDescriptors alignas(128) and passes it via common::TmaKernelParam<PairDescriptors> so MSVC preserves .param .align 128 in PTX."
     },
+    "src/ops/linear/projection/fp8/dgx_spark/shapes/n2048_k4096.cu": {
+      "status": "M",
+      "disposition": "unknown",
+      "review": "product",
+      "reason": "Updates Fp8A8TmaSplitKSchedule to Fp8A8SplitKSchedule matching fp8_schedule.cuh."
+    },
     "src/ops/linear/projection/fp8/fp8_launch.cuh": {
       "status": "M",
       "disposition": "windows",
@@ -1098,13 +1104,13 @@
     },
     "src/ops/linear/projection/fp8/rtx5090/shapes/n2048_k2048.cu": {
       "status": "M",
-      "disposition": "product",
+      "disposition": "unknown",
       "review": "product",
       "reason": "Uses the port's Fp8A8SplitKSchedule name (fp8_schedule.cuh)."
     },
     "src/ops/linear/projection/fp8/rtx5090/shapes/n2048_k4096.cu": {
       "status": "M",
-      "disposition": "product",
+      "disposition": "unknown",
       "review": "product",
       "reason": "Uses the port's Fp8A8SplitKSchedule name (fp8_schedule.cuh)."
     },
@@ -1119,12 +1125,6 @@
       "disposition": "unknown",
       "review": "product",
       "reason": "Ungates TMA ladder on Windows RTX 5090 (measured: docs/maintainer/fp8-ungated-bands.md) and aligns partial_capacity_bytes threshold to kBandBulkSelectsAt (288)."
-    },
-    "src/ops/linear/projection/fp8/dgx_spark/shapes/n2048_k4096.cu": {
-      "status": "M",
-      "disposition": "product",
-      "review": "product",
-      "reason": "Updates Fp8A8TmaSplitKSchedule to Fp8A8SplitKSchedule matching fp8_schedule.cuh."
     },
     "src/ops/linear/projection/fp8/shapes/n16384_k5120.cu": {
       "status": "M",
@@ -1184,7 +1184,7 @@
     },
     "src/ops/linear/split/fp8/rtx5090/shapes/n1152_k2048.cu": {
       "status": "M",
-      "disposition": "product",
+      "disposition": "unknown",
       "review": "product",
       "reason": "Uses the port's Fp8A8SplitKSchedule name (fp8_schedule.cuh)."
     },
@@ -1202,7 +1202,7 @@
     },
     "src/ops/linear/split/fp8/rtx5090/shapes/n9856_k2048.cu": {
       "status": "M",
-      "disposition": "product",
+      "disposition": "unknown",
       "review": "product",
       "reason": "Uses the port's Fp8A8SplitKSchedule name (fp8_schedule.cuh)."
     },
@@ -1220,7 +1220,7 @@
     },
     "src/ops/linear/split/q8/shapes/n2560_k2048.cu": {
       "status": "M",
-      "disposition": "windows",
+      "disposition": "unknown",
       "review": "windows",
       "reason": "Supplies explicit Output template argument to Q8A16OutputLaunch for MSVC CTAD."
     },
@@ -1282,19 +1282,19 @@
     },
     "src/ops/moe/kernels/cuda/block_scaled/nvfp4/rtx5090/h2048_decode.cuh": {
       "status": "M",
-      "disposition": "windows",
+      "disposition": "unknown",
       "review": "windows",
       "reason": "Explicit dim3(grid) conversion to avoid MSVC C2397 narrowing inside braced LaunchConfig."
     },
     "src/ops/moe/kernels/cuda/block_scaled/nvfp4/rtx5090/h2048_i512_e256_k8.cu": {
       "status": "M",
-      "disposition": "windows",
+      "disposition": "unknown",
       "review": "windows",
       "reason": "Explicit dim3(grid) conversion to avoid MSVC C2397 narrowing inside braced LaunchConfig."
     },
     "src/ops/moe/kernels/cuda/block_scaled/nvfp4/rtx5090/h2048_shared.cu": {
       "status": "M",
-      "disposition": "windows",
+      "disposition": "unknown",
       "review": "windows",
       "reason": "Explicit dim3(...) conversions for MSVC C2397 narrowing and explicit lambda template parameters for MSVC generic lambda captures."
     },
@@ -1358,7 +1358,7 @@
     },
     "src/ops/sampling/candidate_path/launch.cu": {
       "status": "M",
-      "disposition": "product",
+      "disposition": "refactor",
       "review": "product",
       "reason": "Delegates draw_rank to draw.cuh so BF16/Q8 and NVFP4 routes share the isfinite(mass) fallback for degenerate scores (verified by ninfer_sampling_test candidate_selector/degenerate_scores)."
     },
@@ -1858,7 +1858,7 @@
     },
     "tests/models/qwen4/test_family_loading.py": {
       "status": "M",
-      "disposition": "product",
+      "disposition": "unknown",
       "review": "product",
       "reason": "Adds explicit check=False to subprocess.run for the port's ruff PLW1510 rule."
     },
@@ -1867,6 +1867,12 @@
       "disposition": "windows",
       "review": "windows",
       "reason": "peak_rss_kib() reads PeakWorkingSetSize through GetProcessMemoryInfo on Windows and getrusage elsewhere, so the diagnostic line keeps its field and unit on both. sys/resource.h has no MSVC equivalent and is now included only off _WIN32. Same helper as tests/models/qwen3_5/test_loading_real.cpp."
+    },
+    "tests/models/qwen4/test_ngram_override.py": {
+      "status": "M",
+      "disposition": "unknown",
+      "review": "windows",
+      "reason": "Passes encoding='utf-8' to subprocess.run(..., text=True) for Windows CP1252 safety (check_subprocess_encoding.py)."
     },
     "tests/models/qwen4/tests.cmake": {
       "status": "M",
@@ -2397,7 +2403,7 @@
     },
     "tools/convert/qwen4.py": {
       "status": "M",
-      "disposition": "product",
+      "disposition": "unknown",
       "review": "product",
       "reason": "Removes unused SafetensorsSource import for the port's ruff check tools tests gate."
     },

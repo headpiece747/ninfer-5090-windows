@@ -57,6 +57,7 @@ add_library(ninfer_core STATIC
   device_memory.cpp
   dtype.cpp
   nf4.cpp
+  q8_row.cpp
   io/file.cpp
   io/read_queue.cpp
   gdn_replay_records.cpp

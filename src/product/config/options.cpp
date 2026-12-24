@@ -324,6 +324,7 @@ ParsedOptions parse(int argc, char** argv, EntryPoint entry,
     }
     auto cli = command_patch(command);
     check_layer(cli, entry, command.config_path);
+    const bool cli_set_ngram_table = assignment(cli, Field::NgramTable).has_value();
     merge_layer(merged, std::move(cli), entry);
 
     parsed.common.extra_arguments = std::move(command.extra_arguments);
@@ -342,6 +343,9 @@ ParsedOptions parse(int argc, char** argv, EntryPoint entry,
     launch.provenance.argv        = std::move(command.argv);
     engine.deployment             = std::move(file.deployment);
     launch.provenance.fields      = std::move(file.deployment_sources);
+    if (cli_set_ngram_table && engine.deployment) {
+        for (auto& node : engine.deployment->nodes) node.ngram_table.clear();
+    }
     for (const auto& spec : fields()) {
         const auto& setting = assignment(merged, spec.field);
         if (!setting || !applies_to(spec, entry)) continue;
@@ -363,6 +367,9 @@ ParsedOptions parse(int argc, char** argv, EntryPoint entry,
         switch (spec.field) {
         case Field::ModelPath:
             engine.artifact_path = path();
+            break;
+        case Field::NgramTable:
+            engine.ngram_table_path = path();
             break;
         case Field::ChatTemplate:
             engine.chat_template_path = path();
@@ -389,7 +396,8 @@ ParsedOptions parse(int argc, char** argv, EntryPoint entry,
             engine.linear_state_dtype = linear_state_dtype_from_option(string());
             break;
         case Field::PlePlacement:
-            engine.ple_placement = string() == "host"   ? PlePlacement::Host
+            engine.ple_placement = string() == "device" ? PlePlacement::Device
+                                   : string() == "host" ? PlePlacement::Host
                                    : string() == "disk" ? PlePlacement::Disk
                                                         : PlePlacement::Auto;
             break;

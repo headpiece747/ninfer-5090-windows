@@ -13,6 +13,9 @@ namespace {
 
 constexpr FieldSpec kFields[] = {
     {Field::ModelPath, "model.path", "", "", "FILE", "Model artifact (.ninfer).", Scope::Common},
+    {Field::NgramTable, "model.ngram_table", "--ngram-table", "", "FILE",
+     "Optional n-gram table override artifact (.ninfer); empty uses the base artifact.",
+     Scope::Common},
     {Field::ChatTemplate, "model.chat_template", "--chat-template", "", "FILE",
      "Chat template override; empty uses the artifact."},
     {Field::Vision, "model.vision", "--vision", "--no-vision", "", "Load Vision resources."},
@@ -29,7 +32,7 @@ constexpr FieldSpec kFields[] = {
      "Sliding-window attention KV representation (bf16).", Scope::Common},
     {Field::LinearStateDtype, "engine.linear_state_dtype", "--linear-state-dtype", "", "fp32|bf16",
      "Linear attention recurrent state representation (fp32).", Scope::Common},
-    {Field::PlePlacement, "engine.ple_placement", "--ple-placement", "", "auto|host|disk",
+    {Field::PlePlacement, "engine.ple_placement", "--ple-placement", "", "auto|device|host|disk",
      "Placement for the Qwen4 PLE table (auto).", Scope::Common},
     {Field::ContextCapacity, "engine.context_capacity", "--context-capacity", "", "SIZE|auto",
      "Per-rank Device capacity shared by KV and State; auto uses the startup budget.",
@@ -393,7 +396,7 @@ FieldValue parse_field_value(Field field, const RawValue& value, bool command_li
     case Field::LinearStateDtype:
         return enumeration(value, {"fp32", "bf16"});
     case Field::PlePlacement:
-        return enumeration(value, {"auto", "host", "disk"});
+        return enumeration(value, {"auto", "device", "host", "disk"});
     case Field::SpecBackend:
         return enumeration(value, {"none", "mtp", "dflash", "dflash2", "dspark"});
     case Field::ProposalHead:
@@ -416,6 +419,7 @@ FieldValue parse_field_value(Field field, const RawValue& value, bool command_li
     case Field::GrammarFile:
     case Field::JsonSchemaFile:
         return text(value, true);
+    case Field::NgramTable:
     case Field::ChatTemplate:
     case Field::CostPresets:
     case Field::ApiKey:
