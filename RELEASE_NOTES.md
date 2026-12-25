@@ -1,4 +1,44 @@
-# NInfer Windows v1.2.7 (RTX 5090)
+# NInfer Windows v1.2.8 (RTX 5090)
+
+## What changed in 1.2.8
+
+A stability, verification, and upstream-sync release over the five shipped Qwen3.8-27B `.v3.ninfer`
+images / eight launchers on engine `eefd49557ff5`:
+
+- **Upstream Synchronization (`upstream/master` `37a539ac9`..`06013e643`)**: Integrated the 8
+  commits ahead of `dc60e8e94`, bringing bounded JSON grammar whitespace runs, preserved tool
+  member order without synthetic defaults, bare `null` decoding for nullable string parameters,
+  Qwen4 PLE prefetch and multi-precision/multi-node n-gram table overrides, and merged trailing
+  container parts (`tools/artifact/writer.py`), with Windows/MSVC guards in
+  `src/models/qwen4/ple/host/table.cpp`, `src/product/config/file.cpp`,
+  `src/distributed/deployment.cpp`, and `tests/test_cli_options.cpp`.
+- **State-Machine Audit & Fixes (`docs/maintainer/state-machines.md`)**: Cataloged explicit and
+  implicit state machines across `src/serve/`, `src/runtime/engine/`, `src/runtime/executor/`, and
+  `src/models/`, and resolved all 9 confirmed issues with regression tests:
+  - Engine `ReplayProgress` (`capture_ready && complete`) state reversion and `capture_pending`
+    preemption guard (`engine_execution.inl`, `engine_schedule.inl`, `scheduler.h`).
+  - `WorkerLoop` and `DistributedExecutor` phase/discard guards and multi-stage `DecisionNeeded` /
+    `DecisionConsumed` reset (`worker_loop.h`, `distributed_executor.h`).
+  - Serve SSE post-done delta guards (`openai_responses_response.cpp`,
+    `anthropic_messages_response.cpp`) and RAII `PreparingScope` cleanup (`http_server.h`,
+    `openai_chat_http.cpp`, `openai_responses_http.cpp`, `anthropic_messages_http.cpp`).
+  - `qwen3_5` / `qwen4` `pause_reservation` teardown cleanup and `SequenceSpeculativeState`
+    empty-confidence reset (`controller.cpp`).
+- **Formal Z3 Proofs, Property Tests & Gate Speedups**:
+  - Added Z3 `BitVec` / integer-ring proofs for `Uint128` (`tests/release/test_uint128_z3.py`) and
+    bounded state-machine proofs (`tests/release/test_state_machines_z3.py`), seeded property tests
+    in `tests/test_uint128.cpp` and `tests/release/test_windows_portability.py`, and pre-commit
+    Windows portability enforcement (`tools/release/check_windows_portability.py`).
+  - Optimized `check_doc_citations.py` (145x), `check_text_encoding.py` (4.9x),
+    `check_local_paths.py` (3.1x), and `check_windows_portability.py` (3.0x), and pruned
+    unreferenced historical docs/scripts and unreferenced agent prose (`AGENTS.md`, `CONTEXT.md`).
+- **Verification**: `verify_merge.cmd` passed (`243` CTest targets via `test_v3.cmd` +
+  `check_test_baseline.py`, `check_test_mutation.py`, host ASan subset, 5-test device
+  `compute-sanitizer --tool memcheck` subset), 8-lane fingerprint folded (`0 disagreement(s)` on
+  engine `eefd49557ff5`), and `.githooks/pre-commit` passed (`380` pytest cases, `ruff`, `mypy`
+  across `159` source files).
+
+---
 
 ## What changed in 1.2.7
 
